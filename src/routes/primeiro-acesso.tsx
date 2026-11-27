@@ -1,6 +1,7 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useState } from "react";
 import { Building2, Loader2, MailQuestion } from "lucide-react";
+import { useSuspenseQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -27,6 +28,7 @@ export const Route = createFileRoute("/primeiro-acesso")({
 
 function PrimeiroAcesso() {
   const seguir = useSeguirAcesso();
+  const { data: sessao } = useSuspenseQuery(qSessao);
   const [nome, setNome] = useState("");
   const [cnpj, setCnpj] = useState("");
   const [cidade, setCidade] = useState("");
@@ -37,6 +39,51 @@ function PrimeiroAcesso() {
     nome.trim().length >= 2 &&
     estadoCNPJ(cnpj) === "valido" &&
     (uf === "" || /^[A-Za-z]{2}$/.test(uf));
+  if (sessao?.administradorSistema) {
+    return (
+      <LayoutAcesso>
+        <h1 className="text-2xl font-semibold">Administrador global</h1>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Seu acesso master não exige criar um escritório nem cadastrar uma empresa.
+        </p>
+        <div className="mt-5 rounded-xl border bg-background-soft p-4 text-sm">
+          Ainda não há escritórios cadastrados. Quando houver, você poderá acessá-los pelo sistema.
+        </div>
+        {erro && (
+          <p role="alert" className="mt-3 text-sm text-destructive">
+            {erro}
+          </p>
+        )}
+        <Button
+          variant="assinatura"
+          className="mt-5 w-full"
+          disabled={enviando}
+          onClick={async () => {
+            setErro("");
+            setEnviando(true);
+            try {
+              await seguir();
+            } catch (e) {
+              setErro(mensagemErro(e));
+            } finally {
+              setEnviando(false);
+            }
+          }}
+        >
+          {enviando && <Loader2 className="animate-spin" />}Atualizar escritórios
+        </Button>
+        <button
+          className="mt-4 w-full text-sm text-muted-foreground hover:text-foreground"
+          onClick={async () => {
+            await sair();
+            window.location.assign("/login");
+          }}
+        >
+          Sair
+        </button>
+      </LayoutAcesso>
+    );
+  }
   return (
     <LayoutAcesso>
       <h1 className="text-2xl font-semibold">Primeiro acesso</h1>

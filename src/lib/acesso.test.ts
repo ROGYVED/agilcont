@@ -48,6 +48,17 @@ describe("destino após login", () => {
         papel: null,
       }),
     ).toBe("/login/2fa"));
+  it("master pronto sem escritórios entra no painel global sem criar um", () =>
+    expect(
+      destinoAcesso({
+        ...base,
+        aal: "aal2",
+        temFator: true,
+        administradorSistema: true,
+        exigeTrocaSenha: false,
+        papel: null,
+      }),
+    ).toBe("/primeiro-acesso"));
 });
 
 describe("mensagens de erro", () => {
