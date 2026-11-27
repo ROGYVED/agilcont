@@ -109,46 +109,46 @@ function NovaEmpresa() {
     } finally {
       setSalvando(false);
     }
+  }
 
-    async function consultar() {
-      if (!valido) return;
-      setConsultando(true);
-      setErro("");
-      try {
-        const r = await consultarCNPJ(v.cnpj);
-        if (!r.encontrada) {
-          setErro("CNPJ não encontrado na base disponível. Confira ou preencha manualmente.");
-          return;
-        }
-        const e = r.empresa as {
-          razaoSocial: string;
-          nomeFantasia: string;
-          cnaePrincipal: string;
-          naturezaJuridica: string;
-          municipio: string;
-          uf: string;
-          situacao: SituacaoCadastral;
-          optanteSimples: boolean;
-          optanteMei: boolean;
-        };
-        setV({
-          ...v,
-          razaoSocial: e.razaoSocial,
-          nomeFantasia: e.nomeFantasia,
-          cnaePrincipal: e.cnaePrincipal,
-          naturezaJuridica: e.naturezaJuridica,
-          municipio: e.municipio,
-          uf: e.uf,
-          situacao: e.situacao,
-          optanteSimples: e.optanteSimples,
-          optanteMei: e.optanteMei,
-        });
-        toast.success("Dados encontrados na base de CNPJ.");
-      } catch (x) {
-        setErro(mensagemErro(x));
-      } finally {
-        setConsultando(false);
+  async function consultar() {
+    if (!valido) return;
+    setConsultando(true);
+    setErro("");
+    try {
+      const r = await consultarCNPJ(v.cnpj);
+      if (!r.encontrada) {
+        setErro("CNPJ não encontrado na base disponível. Confira ou preencha manualmente.");
+        return;
       }
+      const e = r.empresa as {
+        razaoSocial: string;
+        nomeFantasia: string;
+        cnaePrincipal: string;
+        naturezaJuridica: string;
+        municipio: string;
+        uf: string;
+        situacao: SituacaoCadastral;
+        optanteSimples: boolean;
+        optanteMei: boolean;
+      };
+      setV({
+        ...v,
+        razaoSocial: e.razaoSocial,
+        nomeFantasia: e.nomeFantasia,
+        cnaePrincipal: e.cnaePrincipal,
+        naturezaJuridica: e.naturezaJuridica,
+        municipio: e.municipio,
+        uf: e.uf,
+        situacao: e.situacao,
+        optanteSimples: e.optanteSimples,
+        optanteMei: e.optanteMei,
+      });
+      toast.success("Dados encontrados na base de CNPJ.");
+    } catch (x) {
+      setErro(mensagemErro(x));
+    } finally {
+      setConsultando(false);
     }
   }
 
