@@ -1,0 +1,157 @@
+# ÁgilConte
+
+Plataforma SaaS de **inteligência tributária para escritórios de contabilidade**: o escritório cadastra as empresas que atende, faz diagnósticos tributários e compara Simples Nacional, Lucro Presumido e Lucro Real (MEI à parte). O contador revisa e aprova; nada é concluído sem ele.
+
+- Plano do MVP: [docs/plano-mvp.md](docs/plano-mvp.md)
+- Especificação das telas: [docs/especificacao-frontend.md](docs/especificacao-frontend.md)
+- Andamento: [roadmap.md](roadmap.md)
+
+## O que já funciona de verdade
+
+| Área                                                                    | Situação                                               |
+| ----------------------------------------------------------------------- | ------------------------------------------------------ |
+| Cadastro, confirmação de e-mail, login, esqueci/redefinir senha         | Banco real (Supabase Auth)                             |
+| 2FA (TOTP) — obrigatório para Administrador e Contador                  | Banco real                                             |
+| Criar escritório (primeiro acesso)                                      | Banco real                                             |
+| Usuários, papéis e convites (link de uso único, 7 dias)                 | Banco real                                             |
+| Empresas (lista, cadastro manual, página da empresa)                    | Banco real                                             |
+| Auditoria encadeada por hash (só inclusão, verificável)                 | Banco real                                             |
+| Painel (empresas, atividades)                                           | Banco real; indicadores de diagnóstico em demonstração |
+| Diagnósticos, coleta, comparação, relatório, base de regras, assistente | **Demonstração** (dados fictícios, com faixa avisando) |
+| Consulta automática de CNPJ                                             | Próxima fase (hoje o cadastro é manual)                |
+
+## Tecnologia
+
+React 19 + TanStack Start (Vite), Tailwind + shadcn/ui, React Three Fiber (3D), TanStack Query, Supabase (Postgres com RLS, Auth com MFA). Testes com Vitest.
+
+---
+
+## Instalação
+
+### 1. Requisitos
+
+- [Bun](https://bun.sh) 1.x (ou Node 22+ com npm)
+- Uma conta no [Supabase](https://supabase.com)
+
+### 2. Criar o projeto no Supabase
+
+1. Crie um projeto novo, região **South America (São Paulo) — `sa-east-1`**.
+2. Guarde a senha do banco num gerenciador de senhas.
+
+### 3. Montar o banco
+
+No Supabase, abra **SQL Editor → New query**:
+
+1. Cole todo o conteúdo de [`banco/00_instalar_tudo.sql`](banco/00_instalar_tudo.sql) e clique em **Run**. Ele cria tabelas, funções, regras de acesso (RLS) e auditoria numa única transação.
+2. (Recomendado) Cole [`banco/03_teste_seguranca.sql`](banco/03_teste_seguranca.sql) e rode. Ele **termina com um "erro" proposital** chamado `RELATORIO`, que mostra o resultado e desfaz tudo. Confira: todas as linhas devem ser `ok` ou ter o valor igual ao `esp`.
+
+> Os arquivos `banco/01_estrutura.sql` e `banco/02_ajustes.sql` são as mesmas migrações separadas (também em `drizzle/migrations/`). Use **ou** o `00_instalar_tudo.sql` **ou** os dois separados, nunca ambos.
+
+### 4. Configurar a autenticação (Supabase → Authentication)
+
+- **Sign In / Providers → Email:** habilitado, **Confirm email: ligado**.
+- **Sign In / Providers:** deixe **desligados** o login anônimo e os provedores sociais.
+- **Passwords (se disponível no seu plano):** tamanho mínimo **10** e proteção contra senhas vazadas.
+- **Multi-Factor:** **TOTP habilitado**.
+- **URL Configuration:**
+  - _Site URL:_ o endereço onde o sistema vai rodar (ex.: `https://app.seudominio.com.br`).
+  - _Redirect URLs:_ adicione `http://localhost:8080/**` (desenvolvimento) e `https://app.seudominio.com.br/**` (produção).
+- **Emails → SMTP:** para uso real, configure um SMTP próprio. O envio padrão do Supabase tem limite baixo e serve só para testes.
+
+### 5. Variáveis de ambiente
+
+Copie `.env.example` para `.env` e preencha com **Project Settings → API**:
+
+- `VITE_SUPABASE_URL` e `SUPABASE_URL`: a URL do projeto.
+- `VITE_SUPABASE_PUBLISHABLE_KEY` e `SUPABASE_PUBLISHABLE_KEY`: a chave **publishable** (ou a antiga **anon**).
+- `VITE_SUPABASE_PROJECT_ID` e `SUPABASE_PROJECT_ID`: o ID do projeto.
+
+Nunca coloque a chave `service_role` no `.env` do front-end. O `.env` não vai para o GitHub (está no `.gitignore`).
+
+### 6. Rodar no computador
+
+```bash
+bun install
+bun run dev
+```
+
+Abra `http://localhost:8080`.
+
+### 7. Primeiro uso
+
+1. **Criar conta** → confirme o e-mail recebido.
+2. **Entrar** → como você ainda não tem escritório, aparece **Primeiro acesso** → **Criar escritório** (você vira Administrador).
+3. **Configurar 2FA** com um aplicativo autenticador (Google Authenticator, Microsoft Authenticator, 1Password etc.).
+4. Em **Configurações → Usuários**, convide a equipe. O link aparece **uma única vez**: copie e envie para a pessoa. Ela cria a conta com o **mesmo e-mail** do convite e aceita.
+5. Cadastre as empresas em **Empresas → Nova empresa**.
+
+### 8. Subir no GitHub
+
+```bash
+git init
+git add .
+git commit -m "ÁgilConte: base multiempresa com Supabase"
+git branch -M main
+git remote add origin https://github.com/SEU-USUARIO/SEU-REPOSITORIO.git
+git push -u origin main
+```
+
+Recomendo deixar o repositório **privado**.
+
+### 9. Publicar
+
+`bun run build` gera a aplicação em `.output/` no formato de **Cloudflare Workers** (padrão desta configuração). Para publicar lá:
+
+```bash
+bun run build
+npx wrangler deploy --config .output/server/wrangler.json
+```
+
+Configure no painel do Cloudflare as mesmas variáveis do `.env` (`SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`). As variáveis `VITE_*` precisam existir **no momento do build**.
+
+Outra opção é reconectar o repositório ao Lovable, que publica com um clique.
+
+---
+
+## Comandos
+
+| Comando          | O que faz                                |
+| ---------------- | ---------------------------------------- |
+| `bun run dev`    | Servidor de desenvolvimento (porta 8080) |
+| `bun run build`  | Build de produção em `.output/`          |
+| `bun run test`   | Testes (Vitest)                          |
+| `bun run lint`   | ESLint + Prettier                        |
+| `bun run format` | Formata o código                         |
+
+## Estrutura
+
+```
+banco/                  Scripts SQL para montar e testar o banco
+docs/                   Plano do MVP e especificação das telas
+drizzle/migrations/     Migrações (as mesmas de banco/)
+src/routes/             Telas (TanStack Router, por arquivo)
+src/services/banco.ts   Acesso ao banco (Supabase) — sessão, escritório, membros, convites, empresas, auditoria
+src/services/index.ts   Dados de demonstração das áreas ainda não ligadas ao banco
+src/contexts/papel.tsx  Sessão real e permissões por papel (fonte única)
+src/lib/acesso.ts       Regras de redirecionamento (login, 2FA, primeiro acesso) e mensagens de erro
+src/components/agil/    Componentes visuais do ÁgilConte
+src/components/cena3d/  Cenas 3D (com versão estática e simplificada)
+src/integrations/supabase/  Cliente Supabase e tipos do banco
+```
+
+## Segurança (resumo)
+
+- Cada escritório só enxerga os próprios dados: **RLS forçado** em todas as tabelas, testado em `banco/03_teste_seguranca.sql`.
+- **2FA obrigatório** para Administrador e Contador: sem o segundo fator na sessão, o banco não devolve dados.
+- Só o Administrador gerencia membros e convites; ninguém altera o próprio papel; o escritório sempre mantém um Administrador ativo.
+- Convites: o banco guarda só o hash do código; uso único; vale 7 dias; só o dono do e-mail aceita.
+- Auditoria: só inclusão, encadeada por SHA-256, não pode ser alterada nem apagada.
+- O front-end usa apenas a chave pública; toda escrita passa pelas regras do banco.
+
+## Próximas fases
+
+1. Consulta de CNPJ com os dados abertos da Receita Federal.
+2. Diagnósticos e coleta de dados no banco (com versões).
+3. Base de regras tributárias (proposta pela IA, aprovada pelo contador).
+4. Motor de cálculo determinístico (Simples → MEI → Presumido → Real → reforma).
+5. Comparação, assistente e relatórios em PDF.

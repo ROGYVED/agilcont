@@ -1,0 +1,38 @@
+import { describe, expect, it } from "vitest";
+import { destinoAcesso, mensagemErro } from "./acesso";
+
+const base = { logado: true, aal: "aal1" as const, temFator: false };
+
+describe("destino após login", () => {
+  it("sem sessão vai para o login", () =>
+    expect(destinoAcesso({ ...base, logado: false, papel: null })).toBe("/login"));
+  it("quem tem 2FA ativo e está em aal1 faz o desafio", () =>
+    expect(destinoAcesso({ ...base, temFator: true, papel: "analista" })).toBe("/login/2fa"));
+  it("administrador sem fator configura o 2FA", () =>
+    expect(destinoAcesso({ ...base, papel: "administrador" })).toBe("/login/configurar-2fa"));
+  it("contador sem fator configura o 2FA", () =>
+    expect(destinoAcesso({ ...base, papel: "contador" })).toBe("/login/configurar-2fa"));
+  it("analista sem fator entra direto", () =>
+    expect(destinoAcesso({ ...base, papel: "analista" })).toBeNull());
+  it("leitura sem fator entra direto", () =>
+    expect(destinoAcesso({ ...base, papel: "leitura" })).toBeNull());
+  it("sem escritório vai para o primeiro acesso", () =>
+    expect(destinoAcesso({ ...base, papel: null })).toBe("/primeiro-acesso"));
+  it("contador em aal2 entra", () =>
+    expect(destinoAcesso({ ...base, aal: "aal2", temFator: true, papel: "contador" })).toBeNull());
+});
+
+describe("mensagens de erro", () => {
+  it("login inválido não revela se o e-mail existe", () => {
+    expect(mensagemErro({ message: "Invalid login credentials" })).toBe(
+      "E-mail ou senha inválidos.",
+    );
+    expect(mensagemErro({ message: "Email not confirmed" })).toBe("E-mail ou senha inválidos.");
+  });
+  it("CNPJ duplicado no escritório", () =>
+    expect(
+      mensagemErro({
+        message: 'duplicate key value violates unique constraint "empresas_escritorio_id_cnpj_key"',
+      }),
+    ).toBe("Esta empresa já está cadastrada."));
+});

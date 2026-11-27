@@ -1,0 +1,123 @@
+import { createFileRoute, redirect } from "@tanstack/react-router";
+import { useState } from "react";
+import { Building2, Loader2, MailQuestion } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { LayoutAcesso } from "@/components/layout/LayoutAcesso";
+import { CampoCNPJ, estadoCNPJ } from "@/components/agil";
+import { qSessao } from "@/contexts/papel";
+import { criarEscritorio, sair } from "@/services";
+import { useSeguirAcesso } from "@/hooks/use-seguir-acesso";
+import { mensagemErro } from "@/lib/acesso";
+import { meta } from "@/lib/meta";
+
+export const Route = createFileRoute("/primeiro-acesso")({
+  ssr: false,
+  head: () => meta("Primeiro acesso", "Crie o seu escritório ou peça um convite ao administrador."),
+  beforeLoad: async ({ context }) => {
+    const s = await context.queryClient.ensureQueryData(qSessao);
+    if (!s) throw redirect({ to: "/login" });
+    if (s.atual) throw redirect({ to: "/" });
+  },
+  component: PrimeiroAcesso,
+});
+
+function PrimeiroAcesso() {
+  const seguir = useSeguirAcesso();
+  const [nome, setNome] = useState("");
+  const [cnpj, setCnpj] = useState("");
+  const [cidade, setCidade] = useState("");
+  const [uf, setUf] = useState("");
+  const [erro, setErro] = useState("");
+  const [enviando, setEnviando] = useState(false);
+  const valido =
+    nome.trim().length >= 2 &&
+    estadoCNPJ(cnpj) === "valido" &&
+    (uf === "" || /^[A-Za-z]{2}$/.test(uf));
+  return (
+    <LayoutAcesso>
+      <h1 className="text-2xl font-semibold">Primeiro acesso</h1>
+      <p className="mb-5 mt-1 text-sm text-muted-foreground">
+        Você ainda não faz parte de nenhum escritório.
+      </p>
+      <form
+        className="space-y-3"
+        noValidate
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (!valido) return;
+          setEnviando(true);
+          setErro("");
+          try {
+            await criarEscritorio(nome, cnpj, cidade, uf);
+            await seguir();
+          } catch (x) {
+            setErro(mensagemErro(x));
+          } finally {
+            setEnviando(false);
+          }
+        }}
+      >
+        <h2 className="flex items-center gap-2 font-semibold">
+          <Building2 className="size-4 text-secondary" />
+          Criar escritório
+        </h2>
+        <div className="space-y-1.5">
+          <Label htmlFor="pa-nome">Nome do escritório</Label>
+          <Input id="pa-nome" value={nome} onChange={(e) => setNome(e.target.value)} />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="pa-cnpj">CNPJ</Label>
+          <CampoCNPJ id="pa-cnpj" value={cnpj} onChange={setCnpj} />
+        </div>
+        <div className="grid grid-cols-[1fr_5rem] gap-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="pa-cidade">Cidade</Label>
+            <Input id="pa-cidade" value={cidade} onChange={(e) => setCidade(e.target.value)} />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="pa-uf">UF</Label>
+            <Input
+              id="pa-uf"
+              maxLength={2}
+              value={uf}
+              onChange={(e) => setUf(e.target.value.toUpperCase())}
+            />
+          </div>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          Você será o administrador e, em seguida, vai configurar a verificação em duas etapas.
+        </p>
+        {erro && (
+          <p role="alert" className="text-sm text-destructive">
+            {erro}
+          </p>
+        )}
+        <Button
+          type="submit"
+          variant="assinatura"
+          className="w-full"
+          disabled={!valido || enviando}
+        >
+          {enviando && <Loader2 className="animate-spin" />}Criar escritório
+        </Button>
+      </form>
+      <div className="mt-6 flex gap-3 rounded-xl border bg-background-soft p-4 text-sm">
+        <MailQuestion className="size-5 shrink-0 text-secondary" />
+        <p>
+          Seu escritório já usa o ÁgilConte? Peça um convite ao administrador do seu escritório.
+        </p>
+      </div>
+      <button
+        className="mt-4 w-full text-sm text-muted-foreground hover:text-foreground"
+        onClick={async () => {
+          await sair();
+          window.location.assign("/login");
+        }}
+      >
+        Sair
+      </button>
+    </LayoutAcesso>
+  );
+}

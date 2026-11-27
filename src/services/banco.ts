@@ -1,0 +1,428 @@
+/**
+ * Acesso ao banco (Lovable Cloud). Usa só o cliente público; toda escrita passa pelo RLS.
+ */
+import { supabase } from "@/integrations/supabase/client";
+import type { Database } from "@/integrations/supabase/types";
+import type { Empresa, Papel, Regime, SituacaoCadastral } from "@/mocks/tipos";
+import { apenasDigitos, mascararCNPJ } from "@/lib/formatos";
+import { destinoAcesso } from "@/lib/acesso";
+
+type Tabela<T extends keyof Database["public"]["Tables"]> = Database["public"]["Tables"][T]["Row"];
+/** Resultado obrigatório: lança o erro do banco ou devolve os dados (nunca nulos sem erro). */
+const ok = <R extends { data: unknown; error: unknown }>(r: R): NonNullable<R["data"]> => {
+  if (r.error) throw r.error;
+  if (r.data === null || r.data === undefined) throw new Error("Resposta vazia do banco.");
+  return r.data as NonNullable<R["data"]>;
+};
+/** Escrita sem retorno (update/delete sem select): só lança o erro, se houver. */
+const semErro = (r: { error: unknown }) => {
+  if (r.error) throw r.error;
+};
+/** Resultado opcional (maybeSingle): devolve null quando não há linha. */
+const talvez = <R extends { data: unknown; error: unknown }>(r: R): R["data"] => {
+  if (r.error) throw r.error;
+  return r.data;
+};
+
+/* ---------------- Sessão ---------------- */
+
+export interface EscritorioSessao {
+  id: string;
+  nome: string;
+  cnpj: string;
+  cidade: string | null;
+  uf: string | null;
+}
+export interface MembroSessao {
+  escritorioId: string;
+  papel: Papel;
+  escritorio: EscritorioSessao;
+}
+export interface Sessao {
+  userId: string;
+  email: string;
+  emailConfirmado: boolean;
+  nome: string;
+  crc: string | null;
+  aal: "aal1" | "aal2";
+  temFator: boolean;
+  vinculos: MembroSessao[];
+  atual: MembroSessao | null;
+}
+
+export async function carregarSessao(): Promise<Sessao | null> {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return null;
+  const [aal, fatores, perfil, membros] = await Promise.all([
+    supabase.auth.mfa.getAuthenticatorAssuranceLevel(),
+    supabase.auth.mfa.listFactors(),
+    supabase.from("perfis").select("nome, crc").eq("user_id", user.id).maybeSingle(),
+    supabase
+      .from("membros")
+      .select("escritorio_id, papel, criado_em, escritorios(id, nome, cnpj, cidade, uf)")
+      .eq("user_id", user.id)
+      .eq("ativo", true)
+      .order("criado_em"),
+  ]);
+  const vinculos: MembroSessao[] = (membros.data ?? [])
+    .filter((m) => m.escritorios)
+    .map((m) => ({
+      escritorioId: m.escritorio_id,
+      papel: m.papel,
+      escritorio: m.escritorios as EscritorioSessao,
+    }));
+  return {
+    userId: user.id,
+    email: user.email ?? "",
+    emailConfirmado: !!user.email_confirmed_at,
+    nome: perfil.data?.nome || (user.user_metadata?.["nome"] as string | undefined) || "",
+    crc: perfil.data?.crc ?? null,
+    aal: aal.data?.currentLevel === "aal2" ? "aal2" : "aal1",
+    temFator: (fatores.data?.totp ?? []).some((f) => f.status === "verified"),
+    vinculos,
+    atual: vinculos[0] ?? null,
+  };
+}
+
+export const destinoDaSessao = (s: Sessao | null) =>
+  destinoAcesso({
+    logado: !!s,
+    aal: s?.aal ?? "aal1",
+    temFator: s?.temFator ?? false,
+    papel: s?.atual?.papel ?? null,
+  });
+
+export async function entrar(email: string, senha: string) {
+  const { error } = await supabase.auth.signInWithPassword({ email, password: senha });
+  if (error) throw error;
+}
+export async function sair() {
+  await supabase.auth.signOut();
+}
+
+export async function cadastrar(nome: string, email: string, senha: string, voltarPara?: string) {
+  const { error } = await supabase.auth.signUp({
+    email,
+    password: senha,
+    options: { data: { nome }, emailRedirectTo: window.location.origin + (voltarPara ?? "/login") },
+  });
+  if (error) throw error;
+}
+export async function pedirRedefinicao(email: string) {
+  await supabase.auth.resetPasswordForEmail(email, {
+    redirectTo: `${window.location.origin}/redefinir-senha`,
+  });
+}
+export async function redefinirSenha(senha: string) {
+  const { error } = await supabase.auth.updateUser({ password: senha });
+  if (error) throw error;
+}
+
+export async function registrarEvento(
+  escritorioId: string,
+  tipo: "login" | "assistente" | "consulta_cnpj",
+  evento: string,
+  alvo?: string,
+  empresaId?: string,
+) {
+  await supabase.rpc("registrar_evento", {
+    p_escritorio: escritorioId,
+    p_tipo: tipo,
+    p_evento: evento,
+    ...(alvo ? { p_alvo: alvo } : {}),
+    ...(empresaId ? { p_empresa: empresaId } : {}),
+  });
+}
+
+/* ---------------- 2FA (TOTP) ---------------- */
+
+export async function listarFatores() {
+  const { data, error } = await supabase.auth.mfa.listFactors();
+  if (error) throw error;
+  return data.all.filter((f) => f.factor_type === "totp");
+}
+/** Remove cadastros não concluídos e inicia um novo. */
+export async function iniciarCadastroFator(nome: string) {
+  const fatores = await listarFatores();
+  for (const f of fatores)
+    if (f.status !== "verified") await supabase.auth.mfa.unenroll({ factorId: f.id });
+  const { data, error } = await supabase.auth.mfa.enroll({
+    factorType: "totp",
+    friendlyName: `${nome} ${Date.now().toString(36)}`,
+  });
+  if (error) throw error;
+  return { factorId: data.id, qr: data.totp.qr_code, segredo: data.totp.secret };
+}
+export async function verificarFator(factorId: string, codigo: string) {
+  const { error } = await supabase.auth.mfa.challengeAndVerify({ factorId, code: codigo });
+  if (error) throw error;
+}
+export async function verificarDesafio(codigo: string) {
+  const fatores = (await listarFatores()).filter((f) => f.status === "verified");
+  if (!fatores.length) throw new Error("Nenhum autenticador cadastrado.");
+  let ultimo: unknown;
+  for (const f of fatores) {
+    try {
+      await verificarFator(f.id, codigo);
+      return;
+    } catch (e) {
+      ultimo = e;
+    }
+  }
+  throw ultimo;
+}
+export async function removerFator(factorId: string) {
+  const { error } = await supabase.auth.mfa.unenroll({ factorId });
+  if (error) throw error;
+}
+
+/* ---------------- Escritório, perfil, membros, convites ---------------- */
+
+export type EscritorioBanco = Tabela<"escritorios">;
+export async function criarEscritorio(nome: string, cnpj: string, cidade: string, uf: string) {
+  return ok(
+    await supabase.rpc("criar_escritorio", {
+      p_nome: nome,
+      p_cnpj: apenasDigitos(cnpj),
+      p_cidade: cidade,
+      p_uf: uf,
+    }),
+  );
+}
+export async function obterEscritorioBanco(id: string) {
+  return ok(await supabase.from("escritorios").select("*").eq("id", id).single());
+}
+export async function salvarEscritorio(
+  id: string,
+  v: Pick<EscritorioBanco, "nome" | "cidade" | "uf" | "email" | "telefone" | "cor_relatorio">,
+) {
+  semErro(await supabase.from("escritorios").update(v).eq("id", id));
+}
+export async function salvarPerfil(userId: string, nome: string, crc: string | null) {
+  semErro(await supabase.from("perfis").update({ nome, crc }).eq("user_id", userId));
+}
+
+export interface Membro {
+  userId: string;
+  nome: string;
+  email: string;
+  papel: Papel;
+  ativo: boolean;
+  iniciais: string;
+}
+const iniciais = (n: string) =>
+  n
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0]!.toUpperCase())
+    .join("") || "?";
+export async function listarMembros(escritorioId: string): Promise<Membro[]> {
+  const ms = ok(
+    await supabase
+      .from("membros")
+      .select("user_id, papel, ativo, criado_em")
+      .eq("escritorio_id", escritorioId)
+      .order("criado_em"),
+  );
+  const ids = ms.map((m) => m.user_id);
+  const ps = ids.length
+    ? ok(await supabase.from("perfis").select("user_id, nome, email").in("user_id", ids))
+    : [];
+  return ms.map((m) => {
+    const p = ps.find((x) => x.user_id === m.user_id);
+    const nome = p?.nome || p?.email || "Membro";
+    return {
+      userId: m.user_id,
+      nome,
+      email: p?.email ?? "",
+      papel: m.papel,
+      ativo: m.ativo,
+      iniciais: iniciais(nome),
+    };
+  });
+}
+export async function alterarMembro(
+  escritorioId: string,
+  userId: string,
+  v: { papel?: Papel; ativo?: boolean },
+) {
+  const r = ok(
+    await supabase
+      .from("membros")
+      .update(v)
+      .eq("escritorio_id", escritorioId)
+      .eq("user_id", userId)
+      .select("user_id"),
+  );
+  if (!r.length) throw new Error("Você não tem permissão para esta ação.");
+}
+
+export async function criarConvite(escritorioId: string, email: string, papel: Papel) {
+  return ok(
+    await supabase.rpc("criar_convite", {
+      p_escritorio: escritorioId,
+      p_email: email,
+      p_papel: papel,
+    }),
+  );
+}
+export async function listarConvitesPendentes(escritorioId: string) {
+  return ok(
+    await supabase
+      .from("convites")
+      .select("id, email, papel, expira_em, criado_em")
+      .eq("escritorio_id", escritorioId)
+      .is("aceito_em", null)
+      .order("criado_em", { ascending: false }),
+  );
+}
+export async function cancelarConvite(id: string) {
+  semErro(await supabase.from("convites").delete().eq("id", id));
+}
+export async function obterConviteBanco(token: string) {
+  const r = ok(await supabase.rpc("obter_convite", { p_token: token }));
+  return r[0] ?? null;
+}
+export async function aceitarConvite(token: string) {
+  return ok(await supabase.rpc("aceitar_convite", { p_token: token }));
+}
+
+/* ---------------- Empresas ---------------- */
+
+type LinhaEmpresa = Tabela<"empresas"> & { estabelecimentos?: Tabela<"estabelecimentos">[] };
+export type EmpresaBanco = Empresa & {
+  origemCampos: Record<string, string>;
+  criadoEm: string;
+  atualizadoEm: string;
+};
+const deEmpresa = (e: LinhaEmpresa): EmpresaBanco => ({
+  id: e.id,
+  razaoSocial: e.razao_social,
+  nomeFantasia: e.nome_fantasia ?? "",
+  cnpj: mascararCNPJ(e.cnpj),
+  regimeAtual: e.regime_atual as Regime,
+  situacao: (e.situacao ?? "ativa") as SituacaoCadastral,
+  responsavelId: e.responsavel_id ?? "",
+  cnaePrincipal: e.cnae_principal ?? "",
+  cnaesSecundarios: e.cnaes_secundarios,
+  naturezaJuridica: e.natureza_juridica ?? "",
+  municipio: e.municipio ?? "",
+  uf: e.uf ?? "",
+  optanteSimples: !!e.optante_simples,
+  optanteMei: !!e.optante_mei,
+  abertura: e.abertura ?? "",
+  referenciaBase: e.referencia_base ?? "",
+  criadoEm: e.criado_em,
+  atualizadoEm: e.atualizado_em,
+  origemCampos: (e.origem_campos ?? {}) as Record<string, string>,
+  estabelecimentos: (e.estabelecimentos ?? []).map((s) => ({
+    cnpj: mascararCNPJ(s.cnpj),
+    tipo: s.tipo === "matriz" ? "Matriz" : "Filial",
+    municipio: s.municipio ?? "",
+    uf: s.uf ?? "",
+    situacao: (s.situacao ?? "ativa") as SituacaoCadastral,
+  })),
+});
+export const situacaoInformada = (e: EmpresaBanco) => e.origemCampos["situacao"] !== undefined;
+
+export async function listarEmpresasBanco(escritorioId: string) {
+  const r = ok(
+    await supabase
+      .from("empresas")
+      .select("*")
+      .eq("escritorio_id", escritorioId)
+      .order("razao_social"),
+  );
+  return r.map((e) => deEmpresa(e));
+}
+export async function obterEmpresaBanco(id: string) {
+  const r = talvez(
+    await supabase.from("empresas").select("*, estabelecimentos(*)").eq("id", id).maybeSingle(),
+  );
+  return r ? deEmpresa(r as LinhaEmpresa) : null;
+}
+export interface NovaEmpresa {
+  cnpj: string;
+  razaoSocial: string;
+  nomeFantasia: string;
+  regimeAtual: Regime;
+  situacao: SituacaoCadastral | "";
+  responsavelId: string;
+  cnaePrincipal: string;
+  naturezaJuridica: string;
+  municipio: string;
+  uf: string;
+  optanteSimples: boolean;
+  optanteMei: boolean;
+}
+export async function criarEmpresa(escritorioId: string, userId: string, v: NovaEmpresa) {
+  const campos = {
+    razao_social: v.razaoSocial.trim(),
+    nome_fantasia: v.nomeFantasia.trim() || null,
+    regime_atual: v.regimeAtual,
+    situacao: v.situacao || null,
+    cnae_principal: v.cnaePrincipal.trim() || null,
+    natureza_juridica: v.naturezaJuridica.trim() || null,
+    municipio: v.municipio.trim() || null,
+    uf: v.uf.trim().toUpperCase() || null,
+    optante_simples: v.optanteSimples,
+    optante_mei: v.optanteMei,
+  };
+  const origem = Object.fromEntries(
+    Object.entries(campos)
+      .filter(([, x]) => x !== null)
+      .map(([k]) => [k, "usuario"]),
+  );
+  const r = ok(
+    await supabase
+      .from("empresas")
+      .insert({
+        ...campos,
+        escritorio_id: escritorioId,
+        cnpj: apenasDigitos(v.cnpj),
+        responsavel_id: v.responsavelId || null,
+        criado_por: userId,
+        origem_campos: { cnpj: "usuario", ...origem },
+      })
+      .select("id")
+      .single(),
+  );
+  return r.id;
+}
+
+/* ---------------- Auditoria ---------------- */
+
+export type TipoAuditoria = Tabela<"auditoria">["tipo"];
+export interface FiltroAuditoria {
+  de?: string | undefined;
+  ate?: string | undefined;
+  usuario?: string | undefined;
+  tipo?: string | undefined;
+  empresa?: string | undefined;
+  pagina: number;
+}
+export const TAMANHO_PAGINA = 50;
+export async function listarAuditoria(escritorioId: string, f: FiltroAuditoria) {
+  let q = supabase
+    .from("auditoria")
+    .select("*", { count: "exact" })
+    .eq("escritorio_id", escritorioId);
+  if (f.de) q = q.gte("ocorrido_em", `${f.de}T00:00:00-03:00`);
+  if (f.ate) q = q.lte("ocorrido_em", `${f.ate}T23:59:59.999-03:00`);
+  if (f.usuario) q = q.eq("usuario_id", f.usuario);
+  if (f.tipo) q = q.eq("tipo", f.tipo);
+  if (f.empresa) q = q.eq("empresa_id", f.empresa);
+  const ini = f.pagina * TAMANHO_PAGINA;
+  const { data, error, count } = await q
+    .order("seq", { ascending: false })
+    .range(ini, ini + TAMANHO_PAGINA - 1);
+  if (error) throw error;
+  return { linhas: data, total: count ?? 0 };
+}
+export async function verificarCadeia(escritorioId: string) {
+  const r = ok(await supabase.rpc("verificar_cadeia_auditoria", { p_escritorio: escritorioId }));
+  return r[0] ?? { integra: true, total: 0, primeira_falha: null };
+}
