@@ -64,6 +64,9 @@ create table public.motor_versoes (
   publica_em timestamptz not null default now(),
   ativa boolean not null default true
 );
+insert into public.motor_versoes (versao, descricao)
+values ('1.0.0', 'Versão inicial do motor tributário')
+on conflict (versao) do nothing;
 
 create table public.cnpj_base (
   cnpj text primary key check (cnpj ~ '^\d{14}$'),
@@ -95,7 +98,7 @@ create table public.diagnosticos (
   criado_em timestamptz not null default now(),
   atualizado_em timestamptz not null default now(),
   unique (id, escritorio_id),
-  foreign key (escritorio_id, empresa_id) references public.empresas(escritorio_id, id) on delete cascade,
+  foreign key (empresa_id, escritorio_id) references public.empresas(id, escritorio_id) on delete cascade,
   foreign key (escritorio_id, responsavel_id) references public.membros(escritorio_id, user_id)
 );
 
@@ -331,8 +334,12 @@ create policy lacunas_escrever on public.lacunas for all to authenticated
 
 create policy calculos_ler on public.calculos for select to authenticated
   using (public.eh_membro(escritorio_id));
+create policy calculos_criar on public.calculos for insert to authenticated
+  with check (public.tem_papel(escritorio_id, array['administrador','contador','analista']::public.papel[]));
 create policy comparacoes_ler on public.comparacoes for select to authenticated
   using (public.eh_membro(escritorio_id));
+create policy comparacoes_criar on public.comparacoes for insert to authenticated
+  with check (public.tem_papel(escritorio_id, array['administrador','contador','analista']::public.papel[]));
 create policy regularizacao_ler on public.cenarios_regularizacao for select to authenticated
   using (public.tem_papel(escritorio_id, array['administrador','contador']::public.papel[]));
 
@@ -343,10 +350,16 @@ create policy aprovacoes_escrever on public.aprovacoes for insert to authenticat
 
 create policy relatorios_ler on public.relatorios for select to authenticated
   using (public.eh_membro(escritorio_id));
+create policy relatorios_criar on public.relatorios for insert to authenticated
+  with check (public.tem_papel(escritorio_id, array['administrador','contador','analista']::public.papel[]));
 create policy ia_ler on public.ia_execucoes for select to authenticated
   using (public.eh_membro(escritorio_id));
+create policy ia_criar on public.ia_execucoes for insert to authenticated
+  with check (public.eh_membro(escritorio_id));
 create policy jobs_ler on public.jobs for select to authenticated
   using (public.eh_membro(escritorio_id));
+create policy jobs_criar on public.jobs for insert to authenticated
+  with check (public.tem_papel(escritorio_id, array['administrador','contador','analista']::public.papel[]));
 
 create or replace function public.registrar_evento(p_escritorio uuid, p_tipo text, p_evento text,
   p_alvo text default null, p_empresa uuid default null)
@@ -366,7 +379,8 @@ begin
   values (p_escritorio, auth.uid(), p_tipo, left(p_evento, 200), left(p_alvo, 200), p_empresa);
 end $$;
 
-grant select on public.fontes_legais, public.regras, public.regra_versoes, public.motor_versoes, public.cnpj_base to authenticated;
+grant select on public.fontes_legais, public.regra_versoes, public.motor_versoes, public.cnpj_base to authenticated;
+grant select, insert, update on public.regras to authenticated;
 grant select, insert, update, delete on public.diagnosticos, public.diagnostico_versoes,
   public.dados_informados, public.lacunas, public.calculos, public.comparacoes,
   public.cenarios_regularizacao, public.aprovacoes, public.relatorios, public.ia_execucoes,
