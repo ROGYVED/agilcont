@@ -40,7 +40,7 @@ const qDiagnosticos = queryOptions({ queryKey: ["diagnosticos"], queryFn: listar
 const qEmpresas = (esc: string) =>
   queryOptions({ queryKey: ["empresas", esc], queryFn: () => listarEmpresasBanco(esc) });
 
-export const Route = createFileRoute("/_sistema/")({
+export const Route = createFileRoute("/_sistema/painel")({
   head: () =>
     meta(
       "Painel",

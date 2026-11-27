@@ -124,7 +124,7 @@ export function BarraSuperior() {
   return (
     <header className="vidro sticky top-0 z-30 flex h-16 items-center gap-3 rounded-none border-x-0 border-t-0 px-3 sm:px-5">
       <SidebarTrigger className="hidden md:inline-flex" />
-      <Link to="/" className="md:hidden" aria-label="Painel">
+      <Link to="/painel" className="md:hidden" aria-label="Painel">
         <Logo compacto />
       </Link>
       <div className="hidden min-w-0 lg:block">

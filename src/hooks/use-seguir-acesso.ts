@@ -16,7 +16,7 @@ export function useSeguirAcesso() {
       router.history.push(voltarPara);
       return sessao;
     }
-    await navigate({ to: destino ?? "/" });
+    await navigate({ to: destino ?? "/painel" });
     return sessao;
   };
 }

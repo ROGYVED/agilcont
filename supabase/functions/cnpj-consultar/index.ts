@@ -1,37 +1,31 @@
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.119.2";
 import { corsHeaders } from "../_shared/cors.ts";
+import { ErroConsultaCNPJ, consultarCNPJPublico } from "../_shared/cnpj.ts";
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
-  try {
-    const auth = req.headers.get("Authorization");
-    if (!auth) throw new Error("Não autenticado.");
-    const { cnpj } = await req.json();
-    const digitos = String(cnpj ?? "").replace(/\D/g, "");
-    if (!/^\d{14}$/.test(digitos)) throw new Error("CNPJ inválido.");
+  if (req.method !== "POST") return json({ error: "Método não permitido." }, 405);
+  if (!req.headers.get("Authorization")) return json({ error: "Não autenticado." }, 401);
 
-    const supabase = createClient(
-      Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_ANON_KEY")!,
-      { global: { headers: { Authorization: auth } } },
-    );
-    const { data, error } = await supabase
-      .from("cnpj_base")
-      .select("*")
-      .eq("cnpj", digitos)
-      .maybeSingle();
-    if (error) throw error;
-    if (!data)
-      return new Response(JSON.stringify({ encontrada: false, baseDesatualizada: false }), {
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    return new Response(JSON.stringify({ encontrada: true, empresa: data }), {
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
+  let corpo: unknown;
+  try {
+    corpo = await req.json();
+  } catch {
+    return json({ error: "Informe o CNPJ para consulta." }, 400);
+  }
+
+  try {
+    if (typeof corpo !== "object" || corpo === null || !("cnpj" in corpo))
+      return json({ error: "Informe o CNPJ para consulta." }, 400);
+    return json(await consultarCNPJPublico(String(corpo.cnpj)));
   } catch (error) {
-    return new Response(
-      JSON.stringify({ error: error instanceof Error ? error.message : "Erro desconhecido." }),
-      { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
-    );
+    if (error instanceof ErroConsultaCNPJ) return json({ error: error.message }, error.status);
+    console.error("Erro inesperado na consulta de CNPJ.", error);
+    return json({ error: "Não foi possível consultar este CNPJ. Tente novamente." }, 500);
   }
 });

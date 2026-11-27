@@ -21,7 +21,7 @@ export function BarraLateral() {
   return (
     <Sidebar collapsible="icon">
       <SidebarHeader className="h-16 justify-center px-3">
-        <Link to="/" aria-label="ÁgilConte — Painel">
+        <Link to="/painel" aria-label="ÁgilConte — Painel">
           <Logo compacto={recolhida} />
         </Link>
       </SidebarHeader>

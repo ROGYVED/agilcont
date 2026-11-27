@@ -17,7 +17,7 @@ export function EmConstrucao({ titulo, descricao }: { titulo: string; descricao?
           {descricao ?? "Esta tela será entregue em uma próxima etapa."}
         </p>
         <Button asChild variant="outline">
-          <Link to="/">Voltar ao Painel</Link>
+          <Link to="/painel">Voltar ao Painel</Link>
         </Button>
       </CartaoVidro>
     </div>

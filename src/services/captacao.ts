@@ -1,0 +1,76 @@
+import { supabase } from "@/integrations/supabase/client";
+import { apenasDigitos } from "@/lib/formatos";
+
+export interface LandingPublica {
+  nomeEscritorio: string;
+  cidade: string | null;
+  uf: string | null;
+}
+
+export interface LeadPublicoEntrada {
+  slug: string;
+  nomeContato: string;
+  email: string;
+  telefone: string;
+  cnpj: string;
+  faturamentoDeclarado: number;
+  periodoInicio: string;
+  periodoFim: string;
+  regimeAtual: "simples" | "presumido" | "real" | "mei" | "nao_sei";
+  consentiu: boolean;
+}
+
+const mensagemDaFalha = async (error: unknown) => {
+  if (
+    typeof error === "object" &&
+    error !== null &&
+    "context" in error &&
+    error.context instanceof Response
+  ) {
+    try {
+      const body: unknown = await error.context.clone().json();
+      if (typeof body === "object" && body !== null && "error" in body) return String(body.error);
+    } catch {
+      // A mensagem padrão abaixo cobre respostas de erro sem JSON.
+    }
+  }
+  return error instanceof Error ? error.message : "Não foi possível enviar a solicitação.";
+};
+
+export async function obterLandingPublica(slug: string): Promise<LandingPublica> {
+  if (!/^[0-9a-f-]{36}$/i.test(slug)) throw new Error("Link de diagnóstico inválido.");
+  const { data, error } = await supabase.functions.invoke("lead-captura", {
+    body: { acao: "escritorio", slug },
+  });
+  if (error) throw new Error(await mensagemDaFalha(error));
+  if (
+    typeof data !== "object" ||
+    data === null ||
+    typeof data.nomeEscritorio !== "string" ||
+    !(typeof data.cidade === "string" || data.cidade === null) ||
+    !(typeof data.uf === "string" || data.uf === null)
+  )
+    throw new Error("Não foi possível carregar os dados deste link.");
+  return data as LandingPublica;
+}
+
+export async function enviarLeadPublico(entrada: LeadPublicoEntrada) {
+  const { data, error } = await supabase.functions.invoke("lead-captura", {
+    body: {
+      acao: "capturar",
+      slug: entrada.slug,
+      nomeContato: entrada.nomeContato.trim(),
+      email: entrada.email.trim(),
+      telefone: apenasDigitos(entrada.telefone),
+      cnpj: apenasDigitos(entrada.cnpj),
+      faturamentoDeclarado: entrada.faturamentoDeclarado,
+      periodoInicio: entrada.periodoInicio,
+      periodoFim: entrada.periodoFim,
+      regimeAtual: entrada.regimeAtual,
+      consentiu: entrada.consentiu,
+    },
+  });
+  if (error) throw new Error(await mensagemDaFalha(error));
+  if (typeof data !== "object" || data === null || data.recebida !== true)
+    throw new Error("O servidor não confirmou o recebimento. Tente novamente.");
+}

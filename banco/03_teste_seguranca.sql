@@ -21,6 +21,13 @@ begin
   execute 'set local role authenticated';
   e1 := public.criar_escritorio('Escritório Teste Um', '00000000000191', 'Campinas', 'sp');
   insert into public.empresas (escritorio_id, cnpj, razao_social) values (e1, '00123456000149', 'Empresa A1');
+  insert into public.leads (
+    escritorio_id, nome_contato, email, telefone, cnpj, razao_social,
+    faturamento_declarado, periodo_inicio, periodo_fim, consentimento_em, consentimento_versao
+  ) values (
+    e1, 'Prospecto A1', 'prospecto@exemplo.invalid', '11987654321', '00123456000149',
+    'Empresa Prospecto A1', 120000, '2025-11', '2026-10', now(), 'captacao-v1'
+  );
   begin
     insert into public.empresas (escritorio_id, cnpj, razao_social) values (gen_random_uuid(), '00123456000150', 'Invasora');
     r := r || 'FALHA 1: inseriu empresa em escritório alheio' || E'\n';
@@ -36,6 +43,9 @@ begin
   select count(*) into n from public.escritorios; r := r || '3: U2 vê escritórios=' || n || ' (esp 1)' || E'\n';
   select count(*) into n from public.auditoria where escritorio_id = e1; r := r || '4: U2 vê auditoria do E1=' || n || ' (esp 0)' || E'\n';
   select count(*) into n from public.membros where escritorio_id = e1; r := r || '5: U2 vê membros do E1=' || n || ' (esp 0)' || E'\n';
+  select count(*) into n from public.leads where escritorio_id = e1; r := r || '5a: U2 vê leads do E1=' || n || ' (esp 0)' || E'\n';
+  update public.leads set etapa = 'contato' where escritorio_id = e1; get diagnostics n = row_count;
+  r := r || '5b: U2 alterou leads do E1=' || n || ' (esp 0)' || E'\n';
   select public.eh_admin_sistema() into b;
   select count(*) into n from public.administradores_sistema;
   master_report := 'U2=' || b || '/' || n;
@@ -56,6 +66,7 @@ begin
   execute 'set local role authenticated';
   perform public.aceitar_convite(tok);
   select count(*) into n from public.empresas; r := r || '9: analista vê empresas=' || n || ' (esp 1)' || E'\n';
+  select count(*) into n from public.leads; r := r || '9a: analista vê leads=' || n || ' (esp 1)' || E'\n';
   begin update public.membros set papel = 'administrador' where user_id = u3; get diagnostics n = row_count;
     r := r || '10: analista mudou o próprio papel=' || n || ' (esp 0)' || E'\n';
   exception when others then r := r || 'ok 10: analista não muda o próprio papel' || E'\n'; end;
@@ -92,6 +103,17 @@ begin
   execute 'set local role anon';
   begin select count(*) into n from public.empresas; r := r || 'FALHA 20: visitante leu empresas' || E'\n';
   exception when others then r := r || 'ok 20: visitante sem acesso' || E'\n'; end;
+  begin select count(*) into n from public.leads; r := r || 'FALHA 20a: visitante leu leads' || E'\n';
+  exception when others then r := r || 'ok 20a: visitante sem acesso aos leads' || E'\n'; end;
+  begin insert into public.leads (
+    escritorio_id, nome_contato, email, telefone, cnpj, razao_social,
+    faturamento_declarado, periodo_inicio, periodo_fim, consentimento_em, consentimento_versao
+  ) values (
+    e1, 'Invasor', 'invasor@exemplo.invalid', '11987654321', '00123456000149',
+    'Empresa Invasora', 100000, '2025-11', '2026-10', now(), 'captacao-v1'
+  );
+    r := r || 'FALHA 20b: visitante inseriu lead diretamente' || E'\n';
+  exception when others then r := r || 'ok 20b: visitante não grava lead diretamente' || E'\n'; end;
   execute 'reset role';
 
   -- Auditoria imutável (mesmo para o dono do banco)

@@ -32,6 +32,7 @@ export interface EscritorioSessao {
   cnpj: string;
   cidade: string | null;
   uf: string | null;
+  slug_publico: string;
 }
 export interface MembroSessao {
   escritorioId: string;
@@ -74,7 +75,10 @@ export async function carregarSessao(): Promise<Sessao | null> {
   let vinculos: MembroSessao[];
   if (administradorSistema) {
     const escritorios = ok(
-      await supabase.from("escritorios").select("id, nome, cnpj, cidade, uf").order("nome"),
+      await supabase
+        .from("escritorios")
+        .select("id, nome, cnpj, cidade, uf, slug_publico")
+        .order("nome"),
     );
     vinculos = escritorios.map((escritorio) => ({
       escritorioId: escritorio.id,
@@ -84,7 +88,9 @@ export async function carregarSessao(): Promise<Sessao | null> {
   } else {
     const membros = await supabase
       .from("membros")
-      .select("escritorio_id, papel, criado_em, escritorios(id, nome, cnpj, cidade, uf)")
+      .select(
+        "escritorio_id, papel, criado_em, escritorios(id, nome, cnpj, cidade, uf, slug_publico)",
+      )
       .eq("user_id", user.id)
       .eq("ativo", true)
       .order("criado_em");
@@ -402,9 +408,11 @@ export interface NovaEmpresa {
   situacao: SituacaoCadastral | "";
   responsavelId: string;
   cnaePrincipal: string;
+  cnaesSecundarios: string[];
   naturezaJuridica: string;
   municipio: string;
   uf: string;
+  abertura: string;
   optanteSimples: boolean;
   optanteMei: boolean;
 }
@@ -415,9 +423,11 @@ export async function criarEmpresa(escritorioId: string, userId: string, v: Nova
     regime_atual: v.regimeAtual,
     situacao: v.situacao || null,
     cnae_principal: v.cnaePrincipal.trim() || null,
+    cnaes_secundarios: v.cnaesSecundarios,
     natureza_juridica: v.naturezaJuridica.trim() || null,
     municipio: v.municipio.trim() || null,
     uf: v.uf.trim().toUpperCase() || null,
+    abertura: v.abertura || null,
     optante_simples: v.optanteSimples,
     optante_mei: v.optanteMei,
   };
@@ -441,6 +451,86 @@ export async function criarEmpresa(escritorioId: string, userId: string, v: Nova
       .single(),
   );
   return r.id;
+}
+
+export type EtapaLead = "novo" | "contato" | "analise" | "convertido" | "perdido";
+const etapasLead: EtapaLead[] = ["novo", "contato", "analise", "convertido", "perdido"];
+
+export interface LeadCaptado {
+  id: string;
+  escritorioId: string;
+  nomeContato: string;
+  email: string;
+  telefone: string;
+  cnpj: string;
+  razaoSocial: string;
+  nomeFantasia: string;
+  situacao: SituacaoCadastral | null;
+  cnaePrincipal: string | null;
+  municipio: string | null;
+  uf: string | null;
+  faturamentoDeclarado: number;
+  periodoInicio: string;
+  periodoFim: string;
+  regimeAtual: Regime;
+  etapa: EtapaLead;
+  consentimentoEm: string;
+  criadoEm: string;
+  atualizadoEm: string;
+}
+
+function deLead(lead: Tabela<"leads">): LeadCaptado {
+  if (!etapasLead.includes(lead.etapa as EtapaLead))
+    throw new Error(`Etapa de lead inválida no banco: ${lead.etapa}`);
+  return {
+    id: lead.id,
+    escritorioId: lead.escritorio_id,
+    nomeContato: lead.nome_contato,
+    email: lead.email,
+    telefone: lead.telefone,
+    cnpj: mascararCNPJ(lead.cnpj),
+    razaoSocial: lead.razao_social,
+    nomeFantasia: lead.nome_fantasia,
+    situacao: lead.situacao,
+    cnaePrincipal: lead.cnae_principal,
+    municipio: lead.municipio,
+    uf: lead.uf,
+    faturamentoDeclarado: lead.faturamento_declarado,
+    periodoInicio: lead.periodo_inicio,
+    periodoFim: lead.periodo_fim,
+    regimeAtual: lead.regime_atual,
+    etapa: lead.etapa as EtapaLead,
+    consentimentoEm: lead.consentimento_em,
+    criadoEm: lead.criado_em,
+    atualizadoEm: lead.atualizado_em,
+  };
+}
+
+export async function listarLeadsBanco(escritorioId: string) {
+  const r = ok(
+    await supabase
+      .from("leads")
+      .select("*")
+      .eq("escritorio_id", escritorioId)
+      .order("criado_em", { ascending: false }),
+  );
+  return r.map((lead) => deLead(lead));
+}
+
+export async function atualizarEtapaLeadBanco(
+  escritorioId: string,
+  leadId: string,
+  etapa: EtapaLead,
+) {
+  const r = await supabase
+    .from("leads")
+    .update({ etapa, atualizado_em: new Date().toISOString() })
+    .eq("escritorio_id", escritorioId)
+    .eq("id", leadId)
+    .select("id")
+    .maybeSingle();
+  if (r.error) throw r.error;
+  if (!r.data) throw new Error("Lead não encontrado ou sem permissão para alterá-lo.");
 }
 
 /* ---------------- Auditoria ---------------- */

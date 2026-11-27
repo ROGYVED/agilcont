@@ -1,6 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { apenasDigitos } from "@/lib/formatos";
 import { calcularTributacao, type DadosMotor, type RegraAprovada } from "@/lib/motor-tributario";
+import type { SituacaoCadastral } from "@/mocks";
 
 const erro = <T extends { data: unknown; error: unknown }>(r: T): NonNullable<T["data"]> => {
   if (r.error) throw r.error;
@@ -96,33 +97,80 @@ export async function obterDiagnosticoBanco(escritorioId: string, id: string) {
   } as DiagnosticoFiscal;
 }
 
-export async function consultarCNPJBanco(cnpj: string) {
-  const digitos = apenasDigitos(cnpj);
-  if (!/^\d{14}$/.test(digitos)) throw new Error("CNPJ inválido.");
-  const r = await supabase.from("cnpj_base").select("*").eq("cnpj", digitos).maybeSingle();
-  if (r.error) throw r.error;
-  if (!r.data) return { encontrada: false as const };
-  return {
-    encontrada: true as const,
-    empresa: {
-      cnpj: r.data.cnpj,
-      razaoSocial: r.data.razao_social,
-      nomeFantasia: r.data.nome_fantasia ?? "",
-      situacao: r.data.situacao,
-      cnaePrincipal: r.data.cnae_principal ?? "",
-      cnaesSecundarios: r.data.cnaes_secundarios,
-      naturezaJuridica: r.data.natureza_juridica ?? "",
-      municipio: r.data.municipio ?? "",
-      uf: r.data.uf ?? "",
-      optanteSimples: !!r.data.optante_simples,
-      optanteMei: !!r.data.optante_mei,
-      abertura: r.data.abertura ?? "",
-      referenciaBase: r.data.data_referencia,
-    },
-  };
+export interface EmpresaCNPJPublica {
+  cnpj: string;
+  razaoSocial: string;
+  nomeFantasia: string;
+  situacao: SituacaoCadastral | "";
+  cnaePrincipal: string;
+  cnaesSecundarios: string[];
+  naturezaJuridica: string;
+  municipio: string;
+  uf: string;
+  optanteSimples: boolean;
+  optanteMei: boolean;
+  abertura: string;
 }
 
-export const consultarCNPJ = consultarCNPJBanco;
+export type ResultadoConsultaCNPJ =
+  | { encontrada: false; fonte: string; consultadoEm: string }
+  | {
+      encontrada: true;
+      fonte: string;
+      consultadoEm: string;
+      empresa: EmpresaCNPJPublica;
+    };
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const situacoesCadastrais: SituacaoCadastral[] = ["ativa", "inapta", "baixada", "suspensa", "nula"];
+
+function isResultadoConsultaCNPJ(value: unknown): value is ResultadoConsultaCNPJ {
+  if (!isRecord(value) || typeof value.encontrada !== "boolean") return false;
+  if (typeof value.fonte !== "string" || typeof value.consultadoEm !== "string") return false;
+  if (!value.encontrada) return true;
+  if (!isRecord(value.empresa)) return false;
+
+  const empresa = value.empresa;
+  return (
+    typeof empresa.cnpj === "string" &&
+    typeof empresa.razaoSocial === "string" &&
+    typeof empresa.nomeFantasia === "string" &&
+    (empresa.situacao === "" ||
+      (typeof empresa.situacao === "string" &&
+        situacoesCadastrais.includes(empresa.situacao as SituacaoCadastral))) &&
+    typeof empresa.cnaePrincipal === "string" &&
+    Array.isArray(empresa.cnaesSecundarios) &&
+    empresa.cnaesSecundarios.every((cnae) => typeof cnae === "string") &&
+    typeof empresa.naturezaJuridica === "string" &&
+    typeof empresa.municipio === "string" &&
+    typeof empresa.uf === "string" &&
+    typeof empresa.optanteSimples === "boolean" &&
+    typeof empresa.optanteMei === "boolean" &&
+    typeof empresa.abertura === "string"
+  );
+}
+
+export async function consultarCNPJPublico(cnpj: string): Promise<ResultadoConsultaCNPJ> {
+  const digitos = apenasDigitos(cnpj);
+  if (!/^\d{14}$/.test(digitos)) throw new Error("CNPJ inválido.");
+  const { data, error } = await supabase.functions.invoke("cnpj-consultar", {
+    body: { cnpj: digitos },
+  });
+  if (error) {
+    if (error.context instanceof Response) {
+      const resposta: unknown = await error.context.clone().json();
+      if (isRecord(resposta) && typeof resposta.error === "string") throw new Error(resposta.error);
+    }
+    throw error;
+  }
+  if (!isResultadoConsultaCNPJ(data))
+    throw new Error("A fonte pública retornou uma resposta inválida. Tente novamente.");
+  return data;
+}
+
+export const consultarCNPJ = consultarCNPJPublico;
 
 export async function salvarDadosDiagnostico(
   escritorioId: string,

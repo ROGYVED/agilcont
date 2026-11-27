@@ -9,15 +9,18 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as IndexRouteImport } from './routes/index'
 import { Route as SistemaRouteImport } from './routes/_sistema'
 import { Route as CadastroRouteImport } from './routes/cadastro'
 import { Route as EsqueciSenhaRouteImport } from './routes/esqueci-senha'
 import { Route as PrimeiroAcessoRouteImport } from './routes/primeiro-acesso'
 import { Route as RedefinirSenhaRouteImport } from './routes/redefinir-senha'
-import { Route as SistemaIndexRouteImport } from './routes/_sistema.index'
 import { Route as SistemaAuditoriaRouteImport } from './routes/_sistema.auditoria'
 import { Route as SistemaConfiguracoesRouteImport } from './routes/_sistema.configuracoes'
+import { Route as SistemaLeadsRouteImport } from './routes/_sistema.leads'
+import { Route as SistemaPainelRouteImport } from './routes/_sistema.painel'
 import { Route as ConviteTokenRouteImport } from './routes/convite.$token'
+import { Route as LandingSlugRouteImport } from './routes/landing.$slug'
 import { Route as LoginIndexRouteImport } from './routes/login.index'
 import { Route as Login2faRouteImport } from './routes/login.2fa'
 import { Route as LoginConfigurar2faRouteImport } from './routes/login.configurar-2fa'
@@ -33,6 +36,11 @@ import { Route as SistemaDiagnosticosIdColetaRouteImport } from './routes/_siste
 import { Route as SistemaDiagnosticosIdComparacaoRouteImport } from './routes/_sistema.diagnosticos.$id.comparacao'
 import { Route as SistemaDiagnosticosIdRelatorioRouteImport } from './routes/_sistema.diagnosticos.$id.relatorio'
 
+const IndexRoute = IndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SistemaRoute = SistemaRouteImport.update({
   id: '/_sistema',
   getParentRoute: () => rootRouteImport,
@@ -57,11 +65,6 @@ const RedefinirSenhaRoute = RedefinirSenhaRouteImport.update({
   path: '/redefinir-senha',
   getParentRoute: () => rootRouteImport,
 } as any)
-const SistemaIndexRoute = SistemaIndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => SistemaRoute,
-} as any)
 const SistemaAuditoriaRoute = SistemaAuditoriaRouteImport.update({
   id: '/auditoria',
   path: '/auditoria',
@@ -72,9 +75,24 @@ const SistemaConfiguracoesRoute = SistemaConfiguracoesRouteImport.update({
   path: '/configuracoes',
   getParentRoute: () => SistemaRoute,
 } as any)
+const SistemaLeadsRoute = SistemaLeadsRouteImport.update({
+  id: '/leads',
+  path: '/leads',
+  getParentRoute: () => SistemaRoute,
+} as any)
+const SistemaPainelRoute = SistemaPainelRouteImport.update({
+  id: '/painel',
+  path: '/painel',
+  getParentRoute: () => SistemaRoute,
+} as any)
 const ConviteTokenRoute = ConviteTokenRouteImport.update({
   id: '/convite/$token',
   path: '/convite/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LandingSlugRoute = LandingSlugRouteImport.update({
+  id: '/landing/$slug',
+  path: '/landing/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LoginIndexRoute = LoginIndexRouteImport.update({
@@ -154,14 +172,17 @@ const SistemaDiagnosticosIdRelatorioRoute =
   } as any)
 
 export interface FileRoutesByFullPath {
-  '/': typeof SistemaIndexRoute
+  '/': typeof IndexRoute
   '/cadastro': typeof CadastroRoute
   '/esqueci-senha': typeof EsqueciSenhaRoute
   '/primeiro-acesso': typeof PrimeiroAcessoRoute
   '/redefinir-senha': typeof RedefinirSenhaRoute
   '/auditoria': typeof SistemaAuditoriaRoute
   '/configuracoes': typeof SistemaConfiguracoesRoute
+  '/leads': typeof SistemaLeadsRoute
+  '/painel': typeof SistemaPainelRoute
   '/convite/$token': typeof ConviteTokenRoute
+  '/landing/$slug': typeof LandingSlugRoute
   '/login/2fa': typeof Login2faRoute
   '/login/configurar-2fa': typeof LoginConfigurar2faRoute
   '/login/': typeof LoginIndexRoute
@@ -178,16 +199,19 @@ export interface FileRoutesByFullPath {
   '/diagnosticos/$id/relatorio': typeof SistemaDiagnosticosIdRelatorioRoute
 }
 export interface FileRoutesByTo {
+  '/': typeof IndexRoute
   '/cadastro': typeof CadastroRoute
   '/esqueci-senha': typeof EsqueciSenhaRoute
   '/primeiro-acesso': typeof PrimeiroAcessoRoute
   '/redefinir-senha': typeof RedefinirSenhaRoute
   '/auditoria': typeof SistemaAuditoriaRoute
   '/configuracoes': typeof SistemaConfiguracoesRoute
+  '/leads': typeof SistemaLeadsRoute
+  '/painel': typeof SistemaPainelRoute
   '/convite/$token': typeof ConviteTokenRoute
+  '/landing/$slug': typeof LandingSlugRoute
   '/login/2fa': typeof Login2faRoute
   '/login/configurar-2fa': typeof LoginConfigurar2faRoute
-  '/': typeof SistemaIndexRoute
   '/login': typeof LoginIndexRoute
   '/diagnosticos/novo': typeof SistemaDiagnosticosNovoRoute
   '/empresas/$id': typeof SistemaEmpresasIdRoute
@@ -203,6 +227,7 @@ export interface FileRoutesByTo {
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
+  '/': typeof IndexRoute
   '/_sistema': typeof SistemaRouteWithChildren
   '/cadastro': typeof CadastroRoute
   '/esqueci-senha': typeof EsqueciSenhaRoute
@@ -210,10 +235,12 @@ export interface FileRoutesById {
   '/redefinir-senha': typeof RedefinirSenhaRoute
   '/_sistema/auditoria': typeof SistemaAuditoriaRoute
   '/_sistema/configuracoes': typeof SistemaConfiguracoesRoute
+  '/_sistema/leads': typeof SistemaLeadsRoute
+  '/_sistema/painel': typeof SistemaPainelRoute
   '/convite/$token': typeof ConviteTokenRoute
+  '/landing/$slug': typeof LandingSlugRoute
   '/login/2fa': typeof Login2faRoute
   '/login/configurar-2fa': typeof LoginConfigurar2faRoute
-  '/_sistema/': typeof SistemaIndexRoute
   '/login/': typeof LoginIndexRoute
   '/_sistema/diagnosticos/novo': typeof SistemaDiagnosticosNovoRoute
   '/_sistema/empresas/$id': typeof SistemaEmpresasIdRoute
@@ -237,7 +264,10 @@ export interface FileRouteTypes {
     | '/redefinir-senha'
     | '/auditoria'
     | '/configuracoes'
+    | '/leads'
+    | '/painel'
     | '/convite/$token'
+    | '/landing/$slug'
     | '/login/2fa'
     | '/login/configurar-2fa'
     | '/login/'
@@ -254,16 +284,19 @@ export interface FileRouteTypes {
     | '/diagnosticos/$id/relatorio'
   fileRoutesByTo: FileRoutesByTo
   to:
+    | '/'
     | '/cadastro'
     | '/esqueci-senha'
     | '/primeiro-acesso'
     | '/redefinir-senha'
     | '/auditoria'
     | '/configuracoes'
+    | '/leads'
+    | '/painel'
     | '/convite/$token'
+    | '/landing/$slug'
     | '/login/2fa'
     | '/login/configurar-2fa'
-    | '/'
     | '/login'
     | '/diagnosticos/novo'
     | '/empresas/$id'
@@ -278,6 +311,7 @@ export interface FileRouteTypes {
     | '/diagnosticos/$id/relatorio'
   id:
     | '__root__'
+    | '/'
     | '/_sistema'
     | '/cadastro'
     | '/esqueci-senha'
@@ -285,10 +319,12 @@ export interface FileRouteTypes {
     | '/redefinir-senha'
     | '/_sistema/auditoria'
     | '/_sistema/configuracoes'
+    | '/_sistema/leads'
+    | '/_sistema/painel'
     | '/convite/$token'
+    | '/landing/$slug'
     | '/login/2fa'
     | '/login/configurar-2fa'
-    | '/_sistema/'
     | '/login/'
     | '/_sistema/diagnosticos/novo'
     | '/_sistema/empresas/$id'
@@ -304,12 +340,14 @@ export interface FileRouteTypes {
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
+  IndexRoute: typeof IndexRoute
   SistemaRoute: typeof SistemaRouteWithChildren
   CadastroRoute: typeof CadastroRoute
   EsqueciSenhaRoute: typeof EsqueciSenhaRoute
   PrimeiroAcessoRoute: typeof PrimeiroAcessoRoute
   RedefinirSenhaRoute: typeof RedefinirSenhaRoute
   ConviteTokenRoute: typeof ConviteTokenRoute
+  LandingSlugRoute: typeof LandingSlugRoute
   Login2faRoute: typeof Login2faRoute
   LoginConfigurar2faRoute: typeof LoginConfigurar2faRoute
   LoginIndexRoute: typeof LoginIndexRoute
@@ -317,6 +355,13 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/': {
+      id: '/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_sistema': {
       id: '/_sistema'
       path: ''
@@ -352,13 +397,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RedefinirSenhaRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/_sistema/': {
-      id: '/_sistema/'
-      path: '/'
-      fullPath: '/'
-      preLoaderRoute: typeof SistemaIndexRouteImport
-      parentRoute: typeof SistemaRoute
-    }
     '/_sistema/auditoria': {
       id: '/_sistema/auditoria'
       path: '/auditoria'
@@ -373,11 +411,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SistemaConfiguracoesRouteImport
       parentRoute: typeof SistemaRoute
     }
+    '/_sistema/leads': {
+      id: '/_sistema/leads'
+      path: '/leads'
+      fullPath: '/leads'
+      preLoaderRoute: typeof SistemaLeadsRouteImport
+      parentRoute: typeof SistemaRoute
+    }
+    '/_sistema/painel': {
+      id: '/_sistema/painel'
+      path: '/painel'
+      fullPath: '/painel'
+      preLoaderRoute: typeof SistemaPainelRouteImport
+      parentRoute: typeof SistemaRoute
+    }
     '/convite/$token': {
       id: '/convite/$token'
       path: '/convite/$token'
       fullPath: '/convite/$token'
       preLoaderRoute: typeof ConviteTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/landing/$slug': {
+      id: '/landing/$slug'
+      path: '/landing/$slug'
+      fullPath: '/landing/$slug'
+      preLoaderRoute: typeof LandingSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/login/': {
@@ -484,7 +543,8 @@ declare module '@tanstack/react-router' {
 interface SistemaRouteChildren {
   SistemaAuditoriaRoute: typeof SistemaAuditoriaRoute
   SistemaConfiguracoesRoute: typeof SistemaConfiguracoesRoute
-  SistemaIndexRoute: typeof SistemaIndexRoute
+  SistemaLeadsRoute: typeof SistemaLeadsRoute
+  SistemaPainelRoute: typeof SistemaPainelRoute
   SistemaDiagnosticosNovoRoute: typeof SistemaDiagnosticosNovoRoute
   SistemaEmpresasIdRoute: typeof SistemaEmpresasIdRoute
   SistemaEmpresasNovaRoute: typeof SistemaEmpresasNovaRoute
@@ -501,7 +561,8 @@ interface SistemaRouteChildren {
 const SistemaRouteChildren: SistemaRouteChildren = {
   SistemaAuditoriaRoute: SistemaAuditoriaRoute,
   SistemaConfiguracoesRoute: SistemaConfiguracoesRoute,
-  SistemaIndexRoute: SistemaIndexRoute,
+  SistemaLeadsRoute: SistemaLeadsRoute,
+  SistemaPainelRoute: SistemaPainelRoute,
   SistemaDiagnosticosNovoRoute: SistemaDiagnosticosNovoRoute,
   SistemaEmpresasIdRoute: SistemaEmpresasIdRoute,
   SistemaEmpresasNovaRoute: SistemaEmpresasNovaRoute,
@@ -519,12 +580,14 @@ const SistemaRouteWithChildren =
   SistemaRoute._addFileChildren(SistemaRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
+  IndexRoute: IndexRoute,
   SistemaRoute: SistemaRouteWithChildren,
   CadastroRoute: CadastroRoute,
   EsqueciSenhaRoute: EsqueciSenhaRoute,
   PrimeiroAcessoRoute: PrimeiroAcessoRoute,
   RedefinirSenhaRoute: RedefinirSenhaRoute,
   ConviteTokenRoute: ConviteTokenRoute,
+  LandingSlugRoute: LandingSlugRoute,
   Login2faRoute: Login2faRoute,
   LoginConfigurar2faRoute: LoginConfigurar2faRoute,
   LoginIndexRoute: LoginIndexRoute,

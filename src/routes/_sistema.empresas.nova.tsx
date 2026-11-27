@@ -27,6 +27,7 @@ import { criarEmpresa, listarMembros, consultarCNPJ, type NovaEmpresa as Nova } 
 import type { Regime, SituacaoCadastral } from "@/services";
 import { usePapel, useSessao } from "@/contexts/papel";
 import { mensagemErro } from "@/lib/acesso";
+import { formatarDataHora, apenasDigitos } from "@/lib/formatos";
 import { meta } from "@/lib/meta";
 
 export const Route = createFileRoute("/_sistema/empresas/nova")({
@@ -48,6 +49,7 @@ const textos = [
   ["naturezaJuridica", "Natureza jurídica"],
   ["municipio", "Município"],
   ["uf", "UF"],
+  ["abertura", "Data de abertura"],
 ] as const;
 const vazio: Nova = {
   cnpj: "",
@@ -57,9 +59,11 @@ const vazio: Nova = {
   situacao: "",
   responsavelId: "",
   cnaePrincipal: "",
+  cnaesSecundarios: [],
   naturezaJuridica: "",
   municipio: "",
   uf: "",
+  abertura: "",
   optanteSimples: false,
   optanteMei: false,
 };
@@ -79,8 +83,23 @@ function NovaEmpresa() {
   const [erro, setErro] = useState("");
   const [salvando, setSalvando] = useState(false);
   const [consultando, setConsultando] = useState(false);
+  const [consultaCnpj, setConsultaCnpj] = useState<{
+    fonte: string;
+    consultadoEm: string;
+  } | null>(null);
   const valido = estadoCNPJ(v.cnpj) === "valido";
   const pode = valido && v.razaoSocial.trim().length >= 2 && (!v.uf || /^[A-Za-z]{2}$/.test(v.uf));
+
+  function alterarCnpj(cnpj: string) {
+    const mudou = apenasDigitos(cnpj) !== apenasDigitos(v.cnpj);
+    setV(mudou ? { ...vazio, cnpj } : { ...v, cnpj });
+    setConsultaCnpj(null);
+  }
+
+  function editarEmpresa(atualizacao: Partial<Nova>) {
+    setV((atual) => ({ ...atual, ...atualizacao }));
+    setConsultaCnpj(null);
+  }
 
   if (!permissoes.podeEditar)
     return (
@@ -118,33 +137,30 @@ function NovaEmpresa() {
     try {
       const r = await consultarCNPJ(v.cnpj);
       if (!r.encontrada) {
-        setErro("CNPJ não encontrado na base disponível. Confira ou preencha manualmente.");
+        setConsultaCnpj(null);
+        setErro(
+          "A fonte pública não encontrou este CNPJ. Confira ou preencha os dados manualmente.",
+        );
         return;
       }
-      const e = r.empresa as {
-        razaoSocial: string;
-        nomeFantasia: string;
-        cnaePrincipal: string;
-        naturezaJuridica: string;
-        municipio: string;
-        uf: string;
-        situacao: SituacaoCadastral;
-        optanteSimples: boolean;
-        optanteMei: boolean;
-      };
+      const e = r.empresa;
       setV({
         ...v,
         razaoSocial: e.razaoSocial,
         nomeFantasia: e.nomeFantasia,
         cnaePrincipal: e.cnaePrincipal,
+        cnaesSecundarios: e.cnaesSecundarios,
         naturezaJuridica: e.naturezaJuridica,
         municipio: e.municipio,
         uf: e.uf,
         situacao: e.situacao,
+        abertura: e.abertura,
+        regimeAtual: e.optanteMei ? "mei" : e.optanteSimples ? "simples" : "nao_sei",
         optanteSimples: e.optanteSimples,
         optanteMei: e.optanteMei,
       });
-      toast.success("Dados encontrados na base de CNPJ.");
+      setConsultaCnpj({ fonte: r.fonte, consultadoEm: r.consultadoEm });
+      toast.success("Dados públicos encontrados. Revise as informações antes de cadastrar.");
     } catch (x) {
       setErro(mensagemErro(x));
     } finally {
@@ -165,7 +181,7 @@ function NovaEmpresa() {
               <Label htmlFor="cnpj" className="mb-1.5 block">
                 CNPJ *
               </Label>
-              <CampoCNPJ value={v.cnpj} onChange={(c) => setV({ ...v, cnpj: c })} />
+              <CampoCNPJ value={v.cnpj} onChange={alterarCnpj} />
             </div>
             <Tooltip>
               <TooltipTrigger asChild>
@@ -181,19 +197,25 @@ function NovaEmpresa() {
                   </Button>
                 </span>
               </TooltipTrigger>
-              <TooltipContent>Consultar dados cadastrados na base disponível</TooltipContent>
+              <TooltipContent>Consultar dados públicos pelo CNPJ</TooltipContent>
             </Tooltip>
           </div>
           <p className="mt-2 text-xs text-muted-foreground">
-            Os dados encontrados são registrados com data de referência e podem ser conferidos antes
-            do cadastro.
+            Consulta pública pela BrasilAPI. Confira os dados; eles só serão cadastrados quando você
+            confirmar o formulário.
           </p>
+          {consultaCnpj && (
+            <p className="mt-2 text-xs text-muted-foreground">
+              Fonte: {consultaCnpj.fonte} · consultado em{" "}
+              {formatarDataHora(consultaCnpj.consultadoEm)}.
+            </p>
+          )}
         </CartaoVidro>
 
         <CartaoVidro className="mt-4">
           <div className="mb-4 flex flex-wrap items-center gap-2">
             <h2 className="text-lg font-semibold">Dados da empresa</h2>
-            <OrigemBadge origem="usuario" />
+            <OrigemBadge origem={consultaCnpj ? "base_cnpj" : "usuario"} />
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             {textos.map(([k, rotulo]) => (
@@ -204,10 +226,13 @@ function NovaEmpresa() {
                 <Label htmlFor={k}>{rotulo}</Label>
                 <Input
                   id={k}
+                  type={k === "abertura" ? "date" : "text"}
                   value={v[k]}
-                  maxLength={k === "uf" ? 2 : 200}
+                  maxLength={k === "uf" ? 2 : k === "abertura" ? undefined : 200}
                   onChange={(e) =>
-                    setV({ ...v, [k]: k === "uf" ? e.target.value.toUpperCase() : e.target.value })
+                    editarEmpresa({
+                      [k]: k === "uf" ? e.target.value.toUpperCase() : e.target.value,
+                    })
                   }
                 />
               </div>
@@ -216,7 +241,7 @@ function NovaEmpresa() {
               <Label>Regime atual</Label>
               <Select
                 value={v.regimeAtual}
-                onValueChange={(r) => setV({ ...v, regimeAtual: r as Regime })}
+                onValueChange={(r) => editarEmpresa({ regimeAtual: r as Regime })}
               >
                 <SelectTrigger aria-label="Regime atual" className="rounded-xl">
                   <SelectValue />
@@ -235,7 +260,7 @@ function NovaEmpresa() {
               <Select
                 value={v.situacao || NENHUM}
                 onValueChange={(s) =>
-                  setV({ ...v, situacao: s === NENHUM ? "" : (s as SituacaoCadastral) })
+                  editarEmpresa({ situacao: s === NENHUM ? "" : (s as SituacaoCadastral) })
                 }
               >
                 <SelectTrigger aria-label="Situação cadastral" className="rounded-xl">
@@ -251,11 +276,29 @@ function NovaEmpresa() {
                 </SelectContent>
               </Select>
             </div>
+            {consultaCnpj && v.situacao && v.situacao !== "ativa" && (
+              <p
+                role="status"
+                className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 sm:col-span-2 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200"
+              >
+                A fonte pública retornou a situação cadastral{" "}
+                <strong>
+                  {situacoes.find((s) => s.valor === v.situacao)?.rotulo ?? v.situacao}
+                </strong>
+                . Confira a situação antes de cadastrar.
+              </p>
+            )}
+            {consultaCnpj && v.cnaesSecundarios.length > 0 && (
+              <div className="space-y-1.5 sm:col-span-2">
+                <Label>CNAEs secundários</Label>
+                <p className="text-sm text-muted-foreground">{v.cnaesSecundarios.join("; ")}</p>
+              </div>
+            )}
             <div className="space-y-1.5 sm:col-span-2">
               <Label>Responsável</Label>
               <Select
                 value={v.responsavelId || NENHUM}
-                onValueChange={(r) => setV({ ...v, responsavelId: r === NENHUM ? "" : r })}
+                onValueChange={(r) => editarEmpresa({ responsavelId: r === NENHUM ? "" : r })}
               >
                 <SelectTrigger aria-label="Responsável" className="rounded-xl">
                   <SelectValue />
@@ -276,7 +319,7 @@ function NovaEmpresa() {
               <Switch
                 id="simples"
                 checked={v.optanteSimples}
-                onCheckedChange={(c) => setV({ ...v, optanteSimples: c })}
+                onCheckedChange={(c) => editarEmpresa({ optanteSimples: c })}
               />
               <Label htmlFor="simples">Optante pelo Simples Nacional</Label>
             </div>
@@ -284,7 +327,7 @@ function NovaEmpresa() {
               <Switch
                 id="mei"
                 checked={v.optanteMei}
-                onCheckedChange={(c) => setV({ ...v, optanteMei: c })}
+                onCheckedChange={(c) => editarEmpresa({ optanteMei: c })}
               />
               <Label htmlFor="mei">Optante pelo MEI</Label>
             </div>

@@ -21,7 +21,7 @@ export const Route = createFileRoute("/primeiro-acesso")({
     if (!s) throw redirect({ to: "/login" });
     const destino = destinoDaSessao(s);
     if (destino && destino !== "/primeiro-acesso") throw redirect({ to: destino });
-    if (s.atual) throw redirect({ to: "/" });
+    if (s.atual) throw redirect({ to: "/painel" });
   },
   component: PrimeiroAcesso,
 });

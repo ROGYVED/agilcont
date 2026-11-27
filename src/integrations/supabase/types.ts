@@ -205,6 +205,7 @@ export type Database = {
           id: string;
           logo_path: string | null;
           nome: string;
+          slug_publico: string;
           telefone: string | null;
           uf: string | null;
         };
@@ -217,6 +218,7 @@ export type Database = {
           id?: string;
           logo_path?: string | null;
           nome: string;
+          slug_publico?: string;
           telefone?: string | null;
           uf?: string | null;
         };
@@ -229,6 +231,7 @@ export type Database = {
           id?: string;
           logo_path?: string | null;
           nome?: string;
+          slug_publico?: string;
           telefone?: string | null;
           uf?: string | null;
         };
@@ -804,6 +807,95 @@ export type Database = {
           atualizado_em?: string;
         };
         Relationships: [];
+      };
+      leads: {
+        Row: {
+          abertura: string | null;
+          atualizado_em: string;
+          cnae_principal: string | null;
+          cnpj: string;
+          consentimento_em: string;
+          consentimento_versao: string;
+          criado_em: string;
+          email: string;
+          etapa: string;
+          faturamento_declarado: number;
+          id: string;
+          municipio: string | null;
+          nome_contato: string;
+          nome_fantasia: string;
+          optante_mei: boolean | null;
+          optante_simples: boolean | null;
+          periodo_fim: string;
+          periodo_inicio: string;
+          razao_social: string;
+          regime_atual: Database["public"]["Enums"]["regime"];
+          situacao: Database["public"]["Enums"]["situacao_cadastral"] | null;
+          telefone: string;
+          escritorio_id: string;
+          uf: string | null;
+        };
+        Insert: {
+          abertura?: string | null;
+          atualizado_em?: string;
+          cnae_principal?: string | null;
+          cnpj: string;
+          consentimento_em: string;
+          consentimento_versao: string;
+          criado_em?: string;
+          email: string;
+          etapa?: string;
+          faturamento_declarado: number;
+          id?: string;
+          municipio?: string | null;
+          nome_contato: string;
+          nome_fantasia?: string;
+          optante_mei?: boolean | null;
+          optante_simples?: boolean | null;
+          periodo_fim: string;
+          periodo_inicio: string;
+          razao_social: string;
+          regime_atual?: Database["public"]["Enums"]["regime"];
+          situacao?: Database["public"]["Enums"]["situacao_cadastral"] | null;
+          telefone: string;
+          escritorio_id: string;
+          uf?: string | null;
+        };
+        Update: {
+          abertura?: string | null;
+          atualizado_em?: string;
+          cnae_principal?: string | null;
+          cnpj?: string;
+          consentimento_em?: string;
+          consentimento_versao?: string;
+          criado_em?: string;
+          email?: string;
+          etapa?: string;
+          faturamento_declarado?: number;
+          id?: string;
+          municipio?: string | null;
+          nome_contato?: string;
+          nome_fantasia?: string;
+          optante_mei?: boolean | null;
+          optante_simples?: boolean | null;
+          periodo_fim?: string;
+          periodo_inicio?: string;
+          razao_social?: string;
+          regime_atual?: Database["public"]["Enums"]["regime"];
+          situacao?: Database["public"]["Enums"]["situacao_cadastral"] | null;
+          telefone?: string;
+          escritorio_id?: string;
+          uf?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "leads_escritorio_id_fkey";
+            columns: ["escritorio_id"];
+            isOneToOne: false;
+            referencedRelation: "escritorios";
+            referencedColumns: ["id"];
+          },
+        ];
       };
       administradores_sistema: {
         Row: {

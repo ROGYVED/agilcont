@@ -13,7 +13,6 @@ import {
   escritorio,
   notificacoes,
   convites,
-  cnpjsNaoEncontrados,
   historicoEmpresas,
   sessoesAtivas,
   codigosRecuperacao,
@@ -55,29 +54,6 @@ export function buscarEmpresasSync(termo: string): Empresa[] {
       (d.length >= 3 && apenasDigitos(e.cnpj).includes(d)),
   );
 }
-/** Consulta fictícia à base de CNPJ. */
-export async function consultarCNPJ(cnpj: string) {
-  const d = apenasDigitos(cnpj);
-  const achada = empresas.find((e) => apenasDigitos(e.cnpj) === d);
-  if (achada) return espera({ encontrada: true as const, empresa: achada }, 800);
-  if (cnpjsNaoEncontrados.some((c) => apenasDigitos(c) === d))
-    return espera({ encontrada: false as const }, 800);
-  const base = empresas[0]!;
-  return espera(
-    {
-      encontrada: true as const,
-      empresa: {
-        ...base,
-        id: "nova",
-        cnpj,
-        razaoSocial: "Empresa Exemplo Fictícia Ltda",
-        nomeFantasia: "Exemplo Fictício",
-      },
-    },
-    800,
-  );
-}
-
 export const listarDiagnosticos = () => espera(diagnosticos);
 export const obterDiagnostico = (id: string) =>
   espera(diagnosticos.find((d) => d.id === id) ?? null);
@@ -257,3 +233,4 @@ export async function revisarRegra(id: string, acao: AcaoRevisao, comentario: st
 }
 export * from "./banco";
 export * from "./fiscal";
+export * from "./captacao";
