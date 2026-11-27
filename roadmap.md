@@ -11,3 +11,9 @@
 - [ ] Fase 6: motor de cálculo (Simples → MEI → Presumido → Real → reforma)
 - [ ] Fase 7: comparação, assistente e relatórios em PDF
 - [ ] Pré-piloto: auditoria de segurança, backup/restauração, LGPD
+- [x] Modelo fiscal de banco e RLS
+- [x] Motor tributário puro determinístico com testes
+- [x] Consulta de CNPJ pela base cadastrada no Supabase
+- [x] Fluxo real de criação e cálculo de diagnóstico
+- [x] PDF local de relatório executivo/técnico
+- [x] Solicitações LGPD e políticas de retenção

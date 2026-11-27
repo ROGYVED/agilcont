@@ -1,0 +1,335 @@
+import { supabase } from "@/integrations/supabase/client";
+import { apenasDigitos } from "@/lib/formatos";
+import { calcularTributacao, type DadosMotor, type RegraAprovada } from "@/lib/motor-tributario";
+
+const erro = <T extends { data: unknown; error: unknown }>(r: T): NonNullable<T["data"]> => {
+  if (r.error) throw r.error;
+  if (r.data === null || r.data === undefined) throw new Error("Resposta vazia do banco.");
+  return r.data as NonNullable<T["data"]>;
+};
+
+export interface DiagnosticoFiscal {
+  id: string;
+  escritorioId: string;
+  empresaId: string;
+  responsavelId: string | null;
+  status:
+    | "rascunho"
+    | "aguardando_dados"
+    | "pronto_calcular"
+    | "calculado"
+    | "em_revisao"
+    | "aprovado"
+    | "rejeitado"
+    | "arquivado";
+  versaoAtual: number;
+  versaoRegras: string | null;
+  versaoMotor: string | null;
+  criadoEm: string;
+  atualizadoEm: string;
+}
+
+export async function listarDiagnosticosBanco(escritorioId: string) {
+  const r = erro(
+    await supabase
+      .from("diagnosticos")
+      .select("*")
+      .eq("escritorio_id", escritorioId)
+      .order("atualizado_em", { ascending: false }),
+  );
+  return r.map((d) => ({
+    id: d.id,
+    escritorioId: d.escritorio_id,
+    empresaId: d.empresa_id,
+    responsavelId: d.responsavel_id,
+    status: d.status,
+    versaoAtual: d.versao_atual,
+    versaoRegras: d.versao_regras,
+    versaoMotor: d.versao_motor,
+    criadoEm: d.criado_em,
+    atualizadoEm: d.atualizado_em,
+  })) as DiagnosticoFiscal[];
+}
+
+export async function criarDiagnosticoBanco(
+  escritorioId: string,
+  empresaId: string,
+  responsavelId: string,
+  userId: string,
+) {
+  const r = erro(
+    await supabase
+      .from("diagnosticos")
+      .insert({
+        escritorio_id: escritorioId,
+        empresa_id: empresaId,
+        responsavel_id: responsavelId,
+        criado_por: userId,
+        status: "aguardando_dados",
+      })
+      .select("id")
+      .single(),
+  );
+  return r.id;
+}
+
+export async function obterDiagnosticoBanco(escritorioId: string, id: string) {
+  const r = await supabase
+    .from("diagnosticos")
+    .select("*")
+    .eq("escritorio_id", escritorioId)
+    .eq("id", id)
+    .maybeSingle();
+  if (r.error) throw r.error;
+  if (!r.data) return null;
+  return {
+    id: r.data.id,
+    escritorioId: r.data.escritorio_id,
+    empresaId: r.data.empresa_id,
+    responsavelId: r.data.responsavel_id,
+    status: r.data.status,
+    versaoAtual: r.data.versao_atual,
+    versaoRegras: r.data.versao_regras,
+    versaoMotor: r.data.versao_motor,
+    criadoEm: r.data.criado_em,
+    atualizadoEm: r.data.atualizado_em,
+  } as DiagnosticoFiscal;
+}
+
+export async function consultarCNPJBanco(cnpj: string) {
+  const digitos = apenasDigitos(cnpj);
+  if (!/^\d{14}$/.test(digitos)) throw new Error("CNPJ inválido.");
+  const r = await supabase.from("cnpj_base").select("*").eq("cnpj", digitos).maybeSingle();
+  if (r.error) throw r.error;
+  if (!r.data) return { encontrada: false as const };
+  return {
+    encontrada: true as const,
+    empresa: {
+      cnpj: r.data.cnpj,
+      razaoSocial: r.data.razao_social,
+      nomeFantasia: r.data.nome_fantasia ?? "",
+      situacao: r.data.situacao,
+      cnaePrincipal: r.data.cnae_principal ?? "",
+      cnaesSecundarios: r.data.cnaes_secundarios,
+      naturezaJuridica: r.data.natureza_juridica ?? "",
+      municipio: r.data.municipio ?? "",
+      uf: r.data.uf ?? "",
+      optanteSimples: !!r.data.optante_simples,
+      optanteMei: !!r.data.optante_mei,
+      abertura: r.data.abertura ?? "",
+      referenciaBase: r.data.data_referencia,
+    },
+  };
+}
+
+export const consultarCNPJ = consultarCNPJBanco;
+
+export async function salvarDadosDiagnostico(
+  escritorioId: string,
+  diagnosticoId: string,
+  versao: number,
+  userId: string,
+  dados: Array<{
+    campo: string;
+    valor: unknown;
+    periodo?: string;
+    origem: "base_cnpj" | "usuario" | "documento" | "ia";
+    qualidade?: "confirmado" | "estimado" | "declarado" | "desconhecido";
+  }>,
+) {
+  if (!dados.length) return;
+  const r = await supabase.from("dados_informados").insert(
+    dados.map((d) => ({
+      escritorio_id: escritorioId,
+      diagnostico_id: diagnosticoId,
+      versao,
+      campo: d.campo,
+      valor: d.valor as never,
+      periodo: d.periodo ?? null,
+      origem: d.origem,
+      qualidade: d.qualidade ?? "confirmado",
+      autor_id: userId,
+    })),
+  );
+  if (r.error) throw r.error;
+  const u = await supabase
+    .from("diagnosticos")
+    .update({ versao_atual: versao + 1, status: "aguardando_dados" })
+    .eq("escritorio_id", escritorioId)
+    .eq("id", diagnosticoId);
+  if (u.error) throw u.error;
+}
+
+export async function listarDadosDiagnostico(
+  escritorioId: string,
+  diagnosticoId: string,
+  versao?: number,
+) {
+  let q = supabase
+    .from("dados_informados")
+    .select("*")
+    .eq("escritorio_id", escritorioId)
+    .eq("diagnostico_id", diagnosticoId);
+  if (versao) q = q.eq("versao", versao);
+  const r = erro(await q.order("criado_em", { ascending: false }));
+  return r;
+}
+
+export async function listarRegrasBanco() {
+  const r = erro(
+    await supabase.from("regras").select("*").order("vigente_de", { ascending: false }),
+  );
+  return r;
+}
+
+export async function decidirRegraBanco(
+  id: string,
+  decisao: "aprovada" | "rejeitada",
+  userId: string,
+  comentario?: string,
+) {
+  const r = await supabase
+    .from("regras")
+    .update({
+      status: decisao,
+      aprovada_por: userId,
+      aprovada_em: new Date().toISOString(),
+      comentario: comentario ?? null,
+    })
+    .eq("id", id);
+  if (r.error) throw r.error;
+}
+
+export async function calcularDiagnosticoBanco(
+  escritorioId: string,
+  diagnosticoId: string,
+  userId: string,
+) {
+  const dadosLinhas = erro(
+    await supabase
+      .from("dados_informados")
+      .select("campo,valor,periodo,origem,qualidade")
+      .eq("escritorio_id", escritorioId)
+      .eq("diagnostico_id", diagnosticoId),
+  );
+  const diag = await obterDiagnosticoBanco(escritorioId, diagnosticoId);
+  if (!diag) throw new Error("Diagnóstico não encontrado.");
+
+  const valores = Object.fromEntries(dadosLinhas.map((d) => [d.campo, d.valor]));
+  const entrada: DadosMotor = {
+    faturamento12m: Number(valores["faturamento12m"] ?? 0),
+    faturamentoNaoDeclarado:
+      valores["faturamentoNaoDeclarado"] === undefined
+        ? undefined
+        : Number(valores["faturamentoNaoDeclarado"]),
+    folha12m: valores["folha12m"] === undefined ? undefined : Number(valores["folha12m"]),
+    despesasOperacionais:
+      valores["despesasOperacionais"] === undefined
+        ? undefined
+        : Number(valores["despesasOperacionais"]),
+    receitaRevendaPercentual:
+      valores["receitaRevendaPercentual"] === undefined
+        ? undefined
+        : Number(valores["receitaRevendaPercentual"]),
+    anexo: valores["anexo"] as DadosMotor["anexo"],
+    atividade: valores["atividade"] as DadosMotor["atividade"],
+    situacaoCadastral: valores["situacaoCadastral"] as DadosMotor["situacaoCadastral"],
+    optanteSimples:
+      valores["optanteSimples"] === undefined ? undefined : Boolean(valores["optanteSimples"]),
+    periodoApuracao: String(valores["periodoApuracao"] ?? ""),
+  };
+
+  const regrasLinhas = erro(
+    await supabase
+      .from("regras")
+      .select("nome,parametros,vigente_de,vigente_ate,status")
+      .eq("status", "aprovada"),
+  );
+  const regras: Record<string, RegraAprovada> = Object.fromEntries(
+    regrasLinhas.map((r) => [
+      r.nome,
+      {
+        formula: r.nome,
+        parametros: r.parametros as Record<string, number | string | boolean>,
+        vigenteDe: r.vigente_de,
+        vigenteAte: r.vigente_ate ?? undefined,
+        versao: 1,
+      },
+    ]),
+  );
+  const resultado = calcularTributacao(entrada, regras);
+
+  const calculo = erro(
+    await supabase
+      .from("calculos")
+      .insert({
+        escritorio_id: escritorioId,
+        diagnostico_id: diagnosticoId,
+        versao: diag.versaoAtual,
+        motor_versao: resultado.motorVersao,
+        entradas: entrada as never,
+        intermediarios: {},
+        memoria: resultado.resultados.flatMap((r) => r.memoria) as never,
+        resultado: resultado as never,
+        regras_versoes: regras as never,
+        hash: resultado.hash,
+        criado_por: userId,
+      })
+      .select("id")
+      .single(),
+  );
+
+  await supabase.from("comparacoes").insert(
+    resultado.resultados.map((r) => ({
+      escritorio_id: escritorioId,
+      calculo_id: calculo.id,
+      regime: r.regime,
+      resultado: r.resultado,
+      tributos_mensais: r.tributosMensais ?? null,
+      tributos_anuais: r.tributosAnuais ?? null,
+      aliquota_efetiva: r.aliquotaEfetiva ?? null,
+      faltando: r.faltando,
+      riscos: r.riscos,
+      sensibilidade: resultado.sensibilidade as never,
+    })),
+  );
+  await supabase
+    .from("diagnosticos")
+    .update({ status: "calculado", versao_motor: resultado.motorVersao })
+    .eq("escritorio_id", escritorioId)
+    .eq("id", diagnosticoId);
+  await supabase.rpc("registrar_evento", {
+    p_escritorio: escritorioId,
+    p_tipo: "calculo",
+    p_evento: "diagnostico.calculado",
+    p_empresa: null,
+  });
+  return resultado;
+}
+
+export async function aprovarDiagnosticoBanco(
+  escritorioId: string,
+  diagnosticoId: string,
+  versao: number,
+  userId: string,
+  decisao: "aprovar" | "ajustes" | "rejeitar",
+  comentario?: string,
+) {
+  const r = await supabase.from("aprovacoes").insert({
+    escritorio_id: escritorioId,
+    diagnostico_id: diagnosticoId,
+    versao,
+    decisao,
+    comentario: comentario ?? null,
+    aprovado_por: userId,
+  });
+  if (r.error) throw r.error;
+  const status =
+    decisao === "aprovar" ? "aprovado" : decisao === "rejeitar" ? "rejeitado" : "aguardando_dados";
+  const u = await supabase
+    .from("diagnosticos")
+    .update({ status })
+    .eq("escritorio_id", escritorioId)
+    .eq("id", diagnosticoId);
+  if (u.error) throw u.error;
+}

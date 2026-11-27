@@ -331,6 +331,480 @@ export type Database = {
         };
         Relationships: [];
       };
+      cnpj_base: {
+        Row: {
+          cnpj: string;
+          razao_social: string;
+          nome_fantasia: string | null;
+          situacao: "ativa" | "inapta" | "baixada" | "suspensa" | "nula";
+          cnae_principal: string | null;
+          cnaes_secundarios: string[];
+          natureza_juridica: string | null;
+          municipio: string | null;
+          uf: string | null;
+          optante_simples: boolean | null;
+          optante_mei: boolean | null;
+          abertura: string | null;
+          data_referencia: string;
+          atualizado_em: string;
+        };
+        Insert: {
+          cnpj: string;
+          razao_social: string;
+          nome_fantasia?: string | null;
+          situacao: "ativa" | "inapta" | "baixada" | "suspensa" | "nula";
+          cnae_principal?: string | null;
+          cnaes_secundarios?: string[];
+          natureza_juridica?: string | null;
+          municipio?: string | null;
+          uf?: string | null;
+          optante_simples?: boolean | null;
+          optante_mei?: boolean | null;
+          abertura?: string | null;
+          data_referencia: string;
+          atualizado_em?: string;
+        };
+        Update: {
+          cnpj?: string;
+          razao_social?: string;
+          nome_fantasia?: string | null;
+          situacao?: "ativa" | "inapta" | "baixada" | "suspensa" | "nula";
+          cnae_principal?: string | null;
+          cnaes_secundarios?: string[];
+          natureza_juridica?: string | null;
+          municipio?: string | null;
+          uf?: string | null;
+          optante_simples?: boolean | null;
+          optante_mei?: boolean | null;
+          abertura?: string | null;
+          data_referencia?: string;
+          atualizado_em?: string;
+        };
+        Relationships: [];
+      };
+      regras: {
+        Row: {
+          id: string;
+          nome: string;
+          tributo: string;
+          regime: string;
+          escopo: Json;
+          vigente_de: string;
+          vigente_ate: string | null;
+          status: "proposta" | "em_revisao" | "aprovada" | "rejeitada" | "substituida";
+          formula: string;
+          parametros: Json;
+          fonte_id: string | null;
+          proposta_por: string | null;
+          aprovada_por: string | null;
+          aprovada_em: string | null;
+          comentario: string | null;
+          criado_em: string;
+          atualizado_em: string;
+        };
+        Insert: {
+          id?: string;
+          nome: string;
+          tributo: string;
+          regime: string;
+          escopo?: Json;
+          vigente_de: string;
+          vigente_ate?: string | null;
+          status?: "proposta" | "em_revisao" | "aprovada" | "rejeitada" | "substituida";
+          formula: string;
+          parametros?: Json;
+          fonte_id?: string | null;
+          proposta_por?: string | null;
+          aprovada_por?: string | null;
+          aprovada_em?: string | null;
+          comentario?: string | null;
+          criado_em?: string;
+          atualizado_em?: string;
+        };
+        Update: {
+          id?: string;
+          nome?: string;
+          tributo?: string;
+          regime?: string;
+          escopo?: Json;
+          vigente_de?: string;
+          vigente_ate?: string | null;
+          status?: "proposta" | "em_revisao" | "aprovada" | "rejeitada" | "substituida";
+          formula?: string;
+          parametros?: Json;
+          fonte_id?: string | null;
+          proposta_por?: string | null;
+          aprovada_por?: string | null;
+          aprovada_em?: string | null;
+          comentario?: string | null;
+          criado_em?: string;
+          atualizado_em?: string;
+        };
+        Relationships: [];
+      };
+      diagnosticos: {
+        Row: {
+          id: string;
+          escritorio_id: string;
+          empresa_id: string;
+          responsavel_id: string | null;
+          status:
+            | "rascunho"
+            | "aguardando_dados"
+            | "pronto_calcular"
+            | "calculado"
+            | "em_revisao"
+            | "aprovado"
+            | "rejeitado"
+            | "arquivado";
+          versao_atual: number;
+          versao_regras: string | null;
+          versao_motor: string | null;
+          criado_por: string | null;
+          criado_em: string;
+          atualizado_em: string;
+        };
+        Insert: {
+          id?: string;
+          escritorio_id: string;
+          empresa_id: string;
+          responsavel_id?: string | null;
+          status?:
+            | "rascunho"
+            | "aguardando_dados"
+            | "pronto_calcular"
+            | "calculado"
+            | "em_revisao"
+            | "aprovado"
+            | "rejeitado"
+            | "arquivado";
+          versao_atual?: number;
+          versao_regras?: string | null;
+          versao_motor?: string | null;
+          criado_por?: string | null;
+          criado_em?: string;
+          atualizado_em?: string;
+        };
+        Update: {
+          id?: string;
+          escritorio_id?: string;
+          empresa_id?: string;
+          responsavel_id?: string | null;
+          status?:
+            | "rascunho"
+            | "aguardando_dados"
+            | "pronto_calcular"
+            | "calculado"
+            | "em_revisao"
+            | "aprovado"
+            | "rejeitado"
+            | "arquivado";
+          versao_atual?: number;
+          versao_regras?: string | null;
+          versao_motor?: string | null;
+          criado_por?: string | null;
+          criado_em?: string;
+          atualizado_em?: string;
+        };
+        Relationships: [];
+      };
+      dados_informados: {
+        Row: {
+          id: string;
+          escritorio_id: string;
+          diagnostico_id: string;
+          versao: number;
+          campo: string;
+          valor: Json;
+          periodo: string | null;
+          origem: "base_cnpj" | "usuario" | "documento" | "ia";
+          qualidade: "confirmado" | "estimado" | "declarado" | "desconhecido";
+          autor_id: string | null;
+          criado_em: string;
+        };
+        Insert: {
+          id?: string;
+          escritorio_id: string;
+          diagnostico_id: string;
+          versao: number;
+          campo: string;
+          valor: Json;
+          periodo?: string | null;
+          origem: "base_cnpj" | "usuario" | "documento" | "ia";
+          qualidade?: "confirmado" | "estimado" | "declarado" | "desconhecido";
+          autor_id?: string | null;
+          criado_em?: string;
+        };
+        Update: {
+          id?: string;
+          escritorio_id?: string;
+          diagnostico_id?: string;
+          versao?: number;
+          campo?: string;
+          valor?: Json;
+          periodo?: string | null;
+          origem?: "base_cnpj" | "usuario" | "documento" | "ia";
+          qualidade?: "confirmado" | "estimado" | "declarado" | "desconhecido";
+          autor_id?: string | null;
+          criado_em?: string;
+        };
+        Relationships: [];
+      };
+      lacunas: {
+        Row: {
+          id: string;
+          escritorio_id: string;
+          diagnostico_id: string;
+          versao: number;
+          campo: string;
+          pergunta: string;
+          motivo: string | null;
+          impacto: string | null;
+          regimes: string[];
+          status: "aberta" | "respondida" | "ausente";
+          resposta: Json | null;
+          respondida_por: string | null;
+          respondida_em: string | null;
+        };
+        Insert: {
+          id?: string;
+          escritorio_id: string;
+          diagnostico_id: string;
+          versao: number;
+          campo: string;
+          pergunta: string;
+          motivo?: string | null;
+          impacto?: string | null;
+          regimes?: string[];
+          status?: "aberta" | "respondida" | "ausente";
+          resposta?: Json | null;
+          respondida_por?: string | null;
+          respondida_em?: string | null;
+        };
+        Update: {
+          id?: string;
+          escritorio_id?: string;
+          diagnostico_id?: string;
+          versao?: number;
+          campo?: string;
+          pergunta?: string;
+          motivo?: string | null;
+          impacto?: string | null;
+          regimes?: string[];
+          status?: "aberta" | "respondida" | "ausente";
+          resposta?: Json | null;
+          respondida_por?: string | null;
+          respondida_em?: string | null;
+        };
+        Relationships: [];
+      };
+      calculos: {
+        Row: {
+          id: string;
+          escritorio_id: string;
+          diagnostico_id: string;
+          versao: number;
+          motor_versao: string;
+          entradas: Json;
+          intermediarios: Json;
+          memoria: Json;
+          resultado: Json;
+          regras_versoes: Json;
+          hash: string;
+          criado_por: string | null;
+          criado_em: string;
+        };
+        Insert: {
+          id?: string;
+          escritorio_id: string;
+          diagnostico_id: string;
+          versao: number;
+          motor_versao: string;
+          entradas: Json;
+          intermediarios?: Json;
+          memoria?: Json;
+          resultado: Json;
+          regras_versoes: Json;
+          hash: string;
+          criado_por?: string | null;
+          criado_em?: string;
+        };
+        Update: {
+          id?: string;
+          escritorio_id?: string;
+          diagnostico_id?: string;
+          versao?: number;
+          motor_versao?: string;
+          entradas?: Json;
+          intermediarios?: Json;
+          memoria?: Json;
+          resultado?: Json;
+          regras_versoes?: Json;
+          hash?: string;
+          criado_por?: string | null;
+          criado_em?: string;
+        };
+        Relationships: [];
+      };
+      comparacoes: {
+        Row: {
+          id: string;
+          escritorio_id: string;
+          calculo_id: string;
+          regime: string;
+          resultado: "A" | "B" | "C";
+          tributos_mensais: number | null;
+          tributos_anuais: number | null;
+          aliquota_efetiva: number | null;
+          faltando: string[];
+          riscos: string[];
+          sensibilidade: Json;
+        };
+        Insert: {
+          id?: string;
+          escritorio_id: string;
+          calculo_id: string;
+          regime: string;
+          resultado: "A" | "B" | "C";
+          tributos_mensais?: number | null;
+          tributos_anuais?: number | null;
+          aliquota_efetiva?: number | null;
+          faltando?: string[];
+          riscos?: string[];
+          sensibilidade?: Json;
+        };
+        Update: {
+          id?: string;
+          escritorio_id?: string;
+          calculo_id?: string;
+          regime?: string;
+          resultado?: "A" | "B" | "C";
+          tributos_mensais?: number | null;
+          tributos_anuais?: number | null;
+          aliquota_efetiva?: number | null;
+          faltando?: string[];
+          riscos?: string[];
+          sensibilidade?: Json;
+        };
+        Relationships: [];
+      };
+      aprovacoes: {
+        Row: {
+          id: string;
+          escritorio_id: string;
+          diagnostico_id: string;
+          versao: number;
+          decisao: "aprovar" | "ajustes" | "rejeitar";
+          comentario: string | null;
+          aprovado_por: string;
+          criado_em: string;
+        };
+        Insert: {
+          id?: string;
+          escritorio_id: string;
+          diagnostico_id: string;
+          versao: number;
+          decisao: "aprovar" | "ajustes" | "rejeitar";
+          comentario?: string | null;
+          aprovado_por: string;
+          criado_em?: string;
+        };
+        Update: {
+          id?: string;
+          escritorio_id?: string;
+          diagnostico_id?: string;
+          versao?: number;
+          decisao?: "aprovar" | "ajustes" | "rejeitar";
+          comentario?: string | null;
+          aprovado_por?: string;
+          criado_em?: string;
+        };
+        Relationships: [];
+      };
+      relatorios: {
+        Row: {
+          id: string;
+          escritorio_id: string;
+          diagnostico_id: string;
+          versao: number;
+          tipo: "resumo" | "tecnico";
+          identificador: string;
+          arquivo_path: string | null;
+          hash: string | null;
+          criado_por: string | null;
+          criado_em: string;
+        };
+        Insert: {
+          id?: string;
+          escritorio_id: string;
+          diagnostico_id: string;
+          versao: number;
+          tipo: "resumo" | "tecnico";
+          identificador: string;
+          arquivo_path?: string | null;
+          hash?: string | null;
+          criado_por?: string | null;
+          criado_em?: string;
+        };
+        Update: {
+          id?: string;
+          escritorio_id?: string;
+          diagnostico_id?: string;
+          versao?: number;
+          tipo?: "resumo" | "tecnico";
+          identificador?: string;
+          arquivo_path?: string | null;
+          hash?: string | null;
+          criado_por?: string | null;
+          criado_em?: string;
+        };
+        Relationships: [];
+      };
+      jobs: {
+        Row: {
+          id: string;
+          escritorio_id: string;
+          tipo: string;
+          status: "pendente" | "processando" | "concluido" | "falhou";
+          progresso: number;
+          entrada: Json;
+          resultado: Json | null;
+          erro: string | null;
+          tentativas: number;
+          criado_por: string | null;
+          criado_em: string;
+          atualizado_em: string;
+        };
+        Insert: {
+          id?: string;
+          escritorio_id: string;
+          tipo: string;
+          status?: "pendente" | "processando" | "concluido" | "falhou";
+          progresso?: number;
+          entrada?: Json;
+          resultado?: Json | null;
+          erro?: string | null;
+          tentativas?: number;
+          criado_por?: string | null;
+          criado_em?: string;
+          atualizado_em?: string;
+        };
+        Update: {
+          id?: string;
+          escritorio_id?: string;
+          tipo?: string;
+          status?: "pendente" | "processando" | "concluido" | "falhou";
+          progresso?: number;
+          entrada?: Json;
+          resultado?: Json | null;
+          erro?: string | null;
+          tentativas?: number;
+          criado_por?: string | null;
+          criado_em?: string;
+          atualizado_em?: string;
+        };
+        Relationships: [];
+      };
     };
     Views: {
       [_ in never]: never;
@@ -417,6 +891,22 @@ export type Database = {
       papel: "administrador" | "contador" | "analista" | "leitura";
       regime: "simples" | "presumido" | "real" | "mei" | "nao_sei";
       situacao_cadastral: "ativa" | "inapta" | "baixada" | "suspensa" | "nula";
+      status_diagnostico:
+        | "rascunho"
+        | "aguardando_dados"
+        | "pronto_calcular"
+        | "calculado"
+        | "em_revisao"
+        | "aprovado"
+        | "rejeitado"
+        | "arquivado";
+      status_regra: "proposta" | "em_revisao" | "aprovada" | "rejeitada" | "substituida";
+      qualidade_dado: "confirmado" | "estimado" | "declarado" | "desconhecido";
+      status_lacuna: "aberta" | "respondida" | "ausente";
+      resultado_regime: "A" | "B" | "C";
+      status_job: "pendente" | "processando" | "concluido" | "falhou";
+      tipo_relatorio: "resumo" | "tecnico";
+      origem_dado: "base_cnpj" | "usuario" | "documento" | "ia";
     };
     CompositeTypes: {
       [_ in never]: never;

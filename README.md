@@ -43,6 +43,7 @@ React 19 + TanStack Start (Vite), Tailwind + shadcn/ui, React Three Fiber (3D), 
 No Supabase, abra **SQL Editor → New query**:
 
 1. Cole todo o conteúdo de [`banco/00_instalar_tudo.sql`](banco/00_instalar_tudo.sql) e clique em **Run**. Ele cria tabelas, funções, regras de acesso (RLS) e auditoria numa única transação.
+2. Para habilitar diagnóstico fiscal, regras, CNPJ, relatórios e LGPD, execute, nesta ordem, [`banco/04_produto_fiscal.sql`](banco/04_produto_fiscal.sql) e [`banco/05_lgpd_operacao.sql`](banco/05_lgpd_operacao.sql).
 2. (Recomendado) Cole [`banco/03_teste_seguranca.sql`](banco/03_teste_seguranca.sql) e rode. Ele **termina com um "erro" proposital** chamado `RELATORIO`, que mostra o resultado e desfaz tudo. Confira: todas as linhas devem ser `ok` ou ter o valor igual ao `esp`.
 
 > Os arquivos `banco/01_estrutura.sql` e `banco/02_ajustes.sql` são as mesmas migrações separadas (também em `drizzle/migrations/`). Use **ou** o `00_instalar_tudo.sql` **ou** os dois separados, nunca ambos.

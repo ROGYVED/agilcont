@@ -23,7 +23,7 @@ import {
   estadoCNPJ,
   rotulosRegime,
 } from "@/components/agil";
-import { criarEmpresa, listarMembros, type NovaEmpresa as Nova } from "@/services";
+import { criarEmpresa, listarMembros, consultarCNPJ, type NovaEmpresa as Nova } from "@/services";
 import type { Regime, SituacaoCadastral } from "@/services";
 import { usePapel, useSessao } from "@/contexts/papel";
 import { mensagemErro } from "@/lib/acesso";
@@ -78,6 +78,7 @@ function NovaEmpresa() {
   const [v, setV] = useState<Nova>(vazio);
   const [erro, setErro] = useState("");
   const [salvando, setSalvando] = useState(false);
+  const [consultando, setConsultando] = useState(false);
   const valido = estadoCNPJ(v.cnpj) === "valido";
   const pode = valido && v.razaoSocial.trim().length >= 2 && (!v.uf || /^[A-Za-z]{2}$/.test(v.uf));
 
@@ -108,6 +109,47 @@ function NovaEmpresa() {
     } finally {
       setSalvando(false);
     }
+
+    async function consultar() {
+      if (!valido) return;
+      setConsultando(true);
+      setErro("");
+      try {
+        const r = await consultarCNPJ(v.cnpj);
+        if (!r.encontrada) {
+          setErro("CNPJ não encontrado na base disponível. Confira ou preencha manualmente.");
+          return;
+        }
+        const e = r.empresa as {
+          razaoSocial: string;
+          nomeFantasia: string;
+          cnaePrincipal: string;
+          naturezaJuridica: string;
+          municipio: string;
+          uf: string;
+          situacao: SituacaoCadastral;
+          optanteSimples: boolean;
+          optanteMei: boolean;
+        };
+        setV({
+          ...v,
+          razaoSocial: e.razaoSocial,
+          nomeFantasia: e.nomeFantasia,
+          cnaePrincipal: e.cnaePrincipal,
+          naturezaJuridica: e.naturezaJuridica,
+          municipio: e.municipio,
+          uf: e.uf,
+          situacao: e.situacao,
+          optanteSimples: e.optanteSimples,
+          optanteMei: e.optanteMei,
+        });
+        toast.success("Dados encontrados na base de CNPJ.");
+      } catch (x) {
+        setErro(mensagemErro(x));
+      } finally {
+        setConsultando(false);
+      }
+    }
   }
 
   return (
@@ -128,17 +170,23 @@ function NovaEmpresa() {
             <Tooltip>
               <TooltipTrigger asChild>
                 <span tabIndex={0} className="sm:mt-6">
-                  <Button type="button" variant="outline" disabled>
-                    <Search />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={!valido || consultando}
+                    onClick={consultar}
+                  >
+                    {consultando ? <Loader2 className="animate-spin" /> : <Search />}
                     Consultar
                   </Button>
                 </span>
               </TooltipTrigger>
-              <TooltipContent>Consulta à base da Receita chega em breve</TooltipContent>
+              <TooltipContent>Consultar dados cadastrados na base disponível</TooltipContent>
             </Tooltip>
           </div>
           <p className="mt-2 text-xs text-muted-foreground">
-            Consulta à base da Receita chega em breve. Por enquanto, preencha os dados à mão.
+            Os dados encontrados são registrados com data de referência e podem ser conferidos antes
+            do cadastro.
           </p>
         </CartaoVidro>
 

@@ -45,6 +45,7 @@ import type { Diagnostico, Empresa, Escritorio, Usuario } from "@/services";
 import { usePapel } from "@/contexts/papel";
 import { formatarData, formatarDataHora } from "@/lib/formatos";
 import { meta } from "@/lib/meta";
+import { gerarPDFDiagnostico } from "@/lib/pdf-diagnostico";
 
 const qDiag = (id: string) =>
   queryOptions({ queryKey: ["diagnostico", id], queryFn: () => obterDiagnostico(id) });
@@ -140,7 +141,25 @@ function Pagina() {
           </Button>
           <Button
             variant="outline"
-            onClick={() => toast("Download do PDF disponível na versão com backend.")}
+            onClick={() => {
+              gerarPDFDiagnostico({
+                titulo: "Relatório tributário",
+                empresa: empresa.razaoSocial,
+                cnpj: empresa.cnpj,
+                versao: d.versao,
+                status: d.status,
+                premissas: d.premissas,
+                limitacoes: d.limitacoes,
+                memoria: d.memoria,
+                resultados: d.resultados.map((r) => ({
+                  regime: r.regime,
+                  resultado: r.resultado,
+                  tributosAnuais: r.tributosAnuais,
+                  faltando: r.faltando,
+                })),
+              });
+              toast.success("PDF gerado.");
+            }}
           >
             <Download />
             Baixar PDF

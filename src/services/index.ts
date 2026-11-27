@@ -256,3 +256,4 @@ export async function revisarRegra(id: string, acao: AcaoRevisao, comentario: st
   return espera(r, 400);
 }
 export * from "./banco";
+export * from "./fiscal";

@@ -27,21 +27,34 @@ import {
   estadoCNPJ,
   AvisoPendente,
 } from "@/components/agil";
-import { listarEmpresas, criarDiagnostico, type Regime } from "@/services";
-import { usePapel } from "@/contexts/papel";
+import {
+  listarEmpresasBanco,
+  criarDiagnosticoBanco,
+  salvarDadosDiagnostico,
+  type Regime,
+} from "@/services";
+import { qSessao, usePapel, useSessao } from "@/contexts/papel";
 import { apenasDigitos } from "@/lib/formatos";
 import { lerMoeda, mascararMoeda } from "@/lib/moeda-campo";
 import { meta } from "@/lib/meta";
 import { cn } from "@/lib/utils";
 
-const qEmpresas = queryOptions({ queryKey: ["empresas"], queryFn: listarEmpresas });
+const qEmpresas = (escritorioId: string) =>
+  queryOptions({
+    queryKey: ["empresas", escritorioId],
+    queryFn: () => listarEmpresasBanco(escritorioId),
+  });
 
 export const Route = createFileRoute("/_sistema/diagnosticos/novo")({
   validateSearch: (s: Record<string, unknown>): { empresa?: string } =>
     typeof s["empresa"] === "string" ? { empresa: s["empresa"] } : {},
   head: () =>
     meta("Novo diagnóstico", "Questionário inicial para iniciar um diagnóstico tributário."),
-  loader: ({ context }) => context.queryClient.ensureQueryData(qEmpresas),
+  loader: async ({ context }) => {
+    const sessao = await context.queryClient.ensureQueryData(qSessao);
+    if (sessao?.atual)
+      await context.queryClient.ensureQueryData(qEmpresas(sessao.atual.escritorioId));
+  },
   pendingComponent: () => <EsqueletoLista />,
   errorComponent: ErroRota,
   component: NovoDiagnostico,
@@ -99,7 +112,8 @@ const Erro = ({ msg }: { msg?: string | undefined }) =>
   msg ? <p className="text-xs text-destructive">{msg}</p> : null;
 
 function NovoDiagnostico() {
-  const { data: empresas } = useSuspenseQuery(qEmpresas);
+  const sessao = useSessao();
+  const { data: empresas } = useSuspenseQuery(qEmpresas(sessao.atual.escritorioId));
   const { empresa: empresaInicial } = Route.useSearch();
   const { permissoes } = usePapel();
   const navigate = useNavigate();
@@ -162,15 +176,48 @@ function NovoDiagnostico() {
     }
     setEnviando(true);
     const nd = lerMoeda(v.naoDeclarado);
-    const id = await criarDiagnostico({
-      empresaId,
-      faturamento: lerMoeda(v.valor),
-      periodo: `${mesBR(v.inicio)} a ${mesBR(v.fim)}`,
-      origem: v.origem,
-      regime: v.regime,
-      ...(permissoes.verNaoDeclarado && nd > 0 ? { naoDeclarado: nd } : {}),
-    });
-    navigate({ to: "/diagnosticos/$id/coleta", params: { id } });
+    try {
+      const id = await criarDiagnosticoBanco(
+        sessao.atual.escritorioId,
+        empresaId,
+        sessao.userId,
+        sessao.userId,
+      );
+      await salvarDadosDiagnostico(sessao.atual.escritorioId, id, 1, sessao.userId, [
+        {
+          campo: "faturamento12m",
+          valor: lerMoeda(v.valor),
+          periodo: `${v.inicio} a ${v.fim}`,
+          origem:
+            v.origem === "Documento fiscal"
+              ? "documento"
+              : v.origem === "Sistema contábil"
+                ? "base_cnpj"
+                : "usuario",
+          qualidade: "declarado",
+        },
+        {
+          campo: "periodoApuracao",
+          valor: v.fim,
+          periodo: v.fim,
+          origem: "usuario",
+        },
+        ...(permissoes.verNaoDeclarado && nd > 0
+          ? [
+              {
+                campo: "faturamentoNaoDeclarado",
+                valor: nd,
+                periodo: `${v.inicio} a ${v.fim}`,
+                origem: "usuario" as const,
+                qualidade: "estimado" as const,
+              },
+            ]
+          : []),
+      ]);
+      navigate({ to: "/diagnosticos/$id/coleta", params: { id } });
+    } finally {
+      setEnviando(false);
+    }
   };
 
   return (
