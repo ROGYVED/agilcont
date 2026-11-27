@@ -99,18 +99,25 @@ git push -u origin main
 
 Recomendo deixar o repositório **privado**.
 
-### 9. Publicar
+### 9. Publicar na Vercel
 
-`bun run build` gera a aplicação em `.output/` no formato de **Cloudflare Workers** (padrão desta configuração). Para publicar lá:
+O build gera a saída de deploy da Vercel em `.vercel/output/`. Para publicar:
 
-```bash
-bun run build
-npx wrangler deploy --config .output/server/wrangler.json
-```
+1. Importe este repositório no painel da Vercel e configure o comando de build como `npm run build`.
+2. Configure as variáveis abaixo nos ambientes de produção e preview, usando os valores do seu projeto Supabase. As variáveis `VITE_*` são lidas durante o build; as demais são usadas na renderização no servidor.
 
-Configure no painel do Cloudflare as mesmas variáveis do `.env` (`SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`). As variáveis `VITE_*` precisam existir **no momento do build**.
+   | Variável | Valor |
+   | --- | --- |
+   | `VITE_SUPABASE_URL` | URL do projeto Supabase |
+   | `VITE_SUPABASE_PUBLISHABLE_KEY` | Chave publicável do Supabase |
+   | `VITE_SUPABASE_PROJECT_ID` | Referência do projeto Supabase |
+   | `SUPABASE_URL` | URL do projeto Supabase |
+   | `SUPABASE_PUBLISHABLE_KEY` | A mesma chave publicável |
+   | `SUPABASE_PROJECT_ID` | A mesma referência do projeto |
 
-Outra opção é reconectar o repositório ao Lovable, que publica com um clique.
+3. Configure `https://agilcont-contabilidade.vercel.app` como `Site URL` em **Supabase → Authentication → URL Configuration** e adicione `https://agilcont-contabilidade.vercel.app/**` às URLs de redirecionamento. Mantenha `http://localhost:8080/**` para desenvolvimento local.
+
+Nunca use uma chave `service_role` ou `sb_secret_*` em variáveis `VITE_*` ou no navegador.
 
 ---
 
