@@ -20,6 +20,34 @@ describe("destino após login", () => {
     expect(destinoAcesso({ ...base, papel: null })).toBe("/primeiro-acesso"));
   it("contador em aal2 entra", () =>
     expect(destinoAcesso({ ...base, aal: "aal2", temFator: true, papel: "contador" })).toBeNull());
+  it("master troca a senha antes de qualquer outra etapa", () =>
+    expect(
+      destinoAcesso({
+        ...base,
+        administradorSistema: true,
+        exigeTrocaSenha: true,
+        papel: null,
+      }),
+    ).toBe("/redefinir-senha"));
+  it("master configura 2FA mesmo sem escritório", () =>
+    expect(
+      destinoAcesso({
+        ...base,
+        administradorSistema: true,
+        exigeTrocaSenha: false,
+        papel: null,
+      }),
+    ).toBe("/login/configurar-2fa"));
+  it("master com fator precisa completar o desafio 2FA", () =>
+    expect(
+      destinoAcesso({
+        ...base,
+        administradorSistema: true,
+        exigeTrocaSenha: false,
+        temFator: true,
+        papel: null,
+      }),
+    ).toBe("/login/2fa"));
 });
 
 describe("mensagens de erro", () => {

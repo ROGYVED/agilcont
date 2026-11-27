@@ -11,11 +11,21 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Logo, CNPJ } from "@/components/agil";
-import { listarEmpresasBanco, listarNotificacoesSync, sair } from "@/services";
+import {
+  listarEmpresasBanco,
+  listarNotificacoesSync,
+  sair,
+  selecionarEscritorioSessao,
+} from "@/services";
 import { rotulosPapel, useSessao } from "@/contexts/papel";
 import { apenasDigitos, formatarDataHora } from "@/lib/formatos";
 
@@ -168,7 +178,7 @@ export function BarraSuperior() {
             <span className="hidden text-left sm:block">
               <span className="block text-sm font-medium leading-tight">{nome}</span>
               <span className="block text-xs text-muted-foreground">
-                {rotulosPapel[atual.papel]}
+                {sessao.administradorSistema ? "Administrador global" : rotulosPapel[atual.papel]}
               </span>
             </span>
           </button>
@@ -179,6 +189,32 @@ export function BarraSuperior() {
             <p className="text-xs text-muted-foreground">{sessao.email}</p>
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
+          {sessao.administradorSistema && sessao.vinculos.length > 1 && (
+            <>
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger>
+                  <Building2 />
+                  Trocar escritório
+                </DropdownMenuSubTrigger>
+                <DropdownMenuSubContent className="max-h-80 overflow-y-auto">
+                  <DropdownMenuRadioGroup
+                    value={atual.escritorioId}
+                    onValueChange={(id) => {
+                      selecionarEscritorioSessao(id);
+                      void queryClient.invalidateQueries({ queryKey: ["sessao"] });
+                    }}
+                  >
+                    {sessao.vinculos.map((v) => (
+                      <DropdownMenuRadioItem key={v.escritorioId} value={v.escritorioId}>
+                        {v.escritorio.nome}
+                      </DropdownMenuRadioItem>
+                    ))}
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
+              <DropdownMenuSeparator />
+            </>
+          )}
           <DropdownMenuItem asChild>
             <Link to="/configuracoes">
               <UserRound />

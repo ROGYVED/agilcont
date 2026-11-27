@@ -46,6 +46,8 @@ export interface Sessao {
   crc: string | null;
   aal: "aal1" | "aal2";
   temFator: boolean;
+  administradorSistema: boolean;
+  exigeTrocaSenha: boolean;
   vinculos: MembroSessao[];
   atual: MembroSessao | null;
 }
@@ -53,26 +55,56 @@ export interface Sessao {
 export async function carregarSessao(): Promise<Sessao | null> {
   const {
     data: { user },
+    error: userError,
   } = await supabase.auth.getUser();
+  if (userError) throw userError;
   if (!user) return null;
-  const [aal, fatores, perfil, membros] = await Promise.all([
+  const [aal, fatores, perfil, adminGlobal, trocaSenha] = await Promise.all([
     supabase.auth.mfa.getAuthenticatorAssuranceLevel(),
     supabase.auth.mfa.listFactors(),
     supabase.from("perfis").select("nome, crc").eq("user_id", user.id).maybeSingle(),
-    supabase
+    supabase.rpc("eh_admin_sistema"),
+    supabase.rpc("precisa_trocar_senha"),
+  ]);
+  if (aal.error) throw aal.error;
+  if (fatores.error) throw fatores.error;
+  if (perfil.error) throw perfil.error;
+  const administradorSistema = ok(adminGlobal);
+  const exigeTrocaSenha = ok(trocaSenha);
+  let vinculos: MembroSessao[];
+  if (administradorSistema) {
+    const escritorios = ok(
+      await supabase.from("escritorios").select("id, nome, cnpj, cidade, uf").order("nome"),
+    );
+    vinculos = escritorios.map((escritorio) => ({
+      escritorioId: escritorio.id,
+      papel: "administrador",
+      escritorio,
+    }));
+  } else {
+    const membros = await supabase
       .from("membros")
       .select("escritorio_id, papel, criado_em, escritorios(id, nome, cnpj, cidade, uf)")
       .eq("user_id", user.id)
       .eq("ativo", true)
-      .order("criado_em"),
-  ]);
-  const vinculos: MembroSessao[] = (membros.data ?? [])
-    .filter((m) => m.escritorios)
-    .map((m) => ({
-      escritorioId: m.escritorio_id,
-      papel: m.papel,
-      escritorio: m.escritorios as EscritorioSessao,
-    }));
+      .order("criado_em");
+    if (membros.error) throw membros.error;
+    vinculos = membros.data
+      .filter((m) => m.escritorios)
+      .map((m) => ({
+        escritorioId: m.escritorio_id,
+        papel: m.papel,
+        escritorio: m.escritorios as EscritorioSessao,
+      }));
+  }
+  const escritorioSalvo =
+    administradorSistema && typeof window !== "undefined"
+      ? window.localStorage.getItem("agilcont.masterEscritorio")
+      : null;
+  const atual =
+    (escritorioSalvo && vinculos.find((v) => v.escritorioId === escritorioSalvo)) ||
+    vinculos[0] ||
+    null;
   return {
     userId: user.id,
     email: user.email ?? "",
@@ -81,8 +113,10 @@ export async function carregarSessao(): Promise<Sessao | null> {
     crc: perfil.data?.crc ?? null,
     aal: aal.data?.currentLevel === "aal2" ? "aal2" : "aal1",
     temFator: (fatores.data?.totp ?? []).some((f) => f.status === "verified"),
+    administradorSistema,
+    exigeTrocaSenha,
     vinculos,
-    atual: vinculos[0] ?? null,
+    atual,
   };
 }
 
@@ -92,7 +126,14 @@ export const destinoDaSessao = (s: Sessao | null) =>
     aal: s?.aal ?? "aal1",
     temFator: s?.temFator ?? false,
     papel: s?.atual?.papel ?? null,
+    administradorSistema: s?.administradorSistema ?? false,
+    exigeTrocaSenha: s?.exigeTrocaSenha ?? false,
   });
+
+export function selecionarEscritorioSessao(escritorioId: string) {
+  if (typeof window === "undefined") throw new Error("A seleção de escritório exige um navegador.");
+  window.localStorage.setItem("agilcont.masterEscritorio", escritorioId);
+}
 
 export async function entrar(email: string, senha: string) {
   const { error } = await supabase.auth.signInWithPassword({ email, password: senha });
@@ -116,6 +157,15 @@ export async function pedirRedefinicao(email: string) {
   });
 }
 export async function redefinirSenha(senha: string) {
+  const { data: exigeTroca, error: erroEstado } = await supabase.rpc("precisa_trocar_senha");
+  if (erroEstado) throw erroEstado;
+  if (exigeTroca) {
+    const { error } = await supabase.functions.invoke("master-trocar-senha", {
+      body: { senha },
+    });
+    if (error) throw error;
+    return;
+  }
   const { error } = await supabase.auth.updateUser({ password: senha });
   if (error) throw error;
 }

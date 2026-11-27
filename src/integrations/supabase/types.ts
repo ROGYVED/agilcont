@@ -805,6 +805,24 @@ export type Database = {
         };
         Relationships: [];
       };
+      administradores_sistema: {
+        Row: {
+          criado_em: string;
+          exige_troca_senha: boolean;
+          user_id: string;
+        };
+        Insert: {
+          criado_em?: string;
+          exige_troca_senha?: boolean;
+          user_id: string;
+        };
+        Update: {
+          criado_em?: string;
+          exige_troca_senha?: boolean;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
     };
     Views: {
       [_ in never]: never;
@@ -843,8 +861,12 @@ export type Database = {
         };
         Returns: string;
       };
+      bootstrap_admin_sistema: { Args: { p_user_id: string }; Returns: undefined };
+      admin_sistema_pode_operar: { Args: never; Returns: boolean };
+      eh_admin_sistema: { Args: never; Returns: boolean };
       eh_membro: { Args: { p_escritorio: string }; Returns: boolean };
       mfa_ok: { Args: never; Returns: boolean };
+      precisa_trocar_senha: { Args: never; Returns: boolean };
       obter_convite: {
         Args: { p_token: string };
         Returns: {

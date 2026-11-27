@@ -10,3 +10,9 @@ enable_confirmations = true
 [auth.mfa.totp]
 enroll_enabled = true
 verify_enabled = true
+
+[functions.master-bootstrap]
+verify_jwt = false
+
+[functions.master-trocar-senha]
+verify_jwt = true

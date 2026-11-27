@@ -17,7 +17,19 @@ Nunca colocar `service_role` no front-end. Secrets esperados:
 
 - `SUPABASE_URL`
 - `SUPABASE_ANON_KEY`
+- `SUPABASE_SERVICE_ROLE_KEY` apenas nas funções que administram usuários
 - `ANTHROPIC_API_KEY` apenas se o assistente de IA estiver habilitado
+
+## Provisionar o administrador global
+
+1. Depois de instalar o schema e as migrações anteriores, executar `banco/06_master_global.sql` uma única vez no SQL Editor do projeto. A migração correspondente está em `drizzle/migrations/0003_admin_master_global.sql`.
+2. Implantar `master-bootstrap` com verificação JWT desativada e `master-trocar-senha` com JWT habilitado.
+3. Criar uma chave aleatória temporária com pelo menos 32 caracteres e configurá-la como secret `MASTER_BOOTSTRAP_KEY` da Edge Function.
+4. Chamar `master-bootstrap` apenas de um ambiente administrativo confiável. A função envia um convite para `rogyved@gmail.com`, registra a autorização global e não define senha.
+5. Remover `MASTER_BOOTSTRAP_KEY` imediatamente após o convite ser enviado. O endpoint também impede uma segunda inicialização.
+6. No link recebido, definir uma senha forte (mínimo de 10 caracteres) e cadastrar TOTP. As políticas RLS bloqueiam os dados de todos os escritórios até concluir a troca de senha e o 2FA.
+
+Não definir nem enviar uma senha temporária por mensagem. A service-role key nunca deve ser usada no navegador ou compartilhada com o usuário.
 
 ## Deploy
 

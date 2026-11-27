@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { LayoutAcesso } from "@/components/layout/LayoutAcesso";
 import { CampoCNPJ, estadoCNPJ } from "@/components/agil";
 import { qSessao } from "@/contexts/papel";
-import { criarEscritorio, sair } from "@/services";
+import { criarEscritorio, destinoDaSessao, sair } from "@/services";
 import { useSeguirAcesso } from "@/hooks/use-seguir-acesso";
 import { mensagemErro } from "@/lib/acesso";
 import { meta } from "@/lib/meta";
@@ -18,6 +18,8 @@ export const Route = createFileRoute("/primeiro-acesso")({
   beforeLoad: async ({ context }) => {
     const s = await context.queryClient.ensureQueryData(qSessao);
     if (!s) throw redirect({ to: "/login" });
+    const destino = destinoDaSessao(s);
+    if (destino && destino !== "/primeiro-acesso") throw redirect({ to: destino });
     if (s.atual) throw redirect({ to: "/" });
   },
   component: PrimeiroAcesso,

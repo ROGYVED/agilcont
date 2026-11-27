@@ -6,12 +6,15 @@
 do $$
 declare
   u1 uuid := gen_random_uuid(); u2 uuid := gen_random_uuid(); u3 uuid := gen_random_uuid();
-  e1 uuid; e2 uuid; tok text; n int; r text := E'\n'; v record; aud text;
+  u4 uuid := gen_random_uuid(); e1 uuid; e2 uuid; tok text; n int; r text := E'\n';
+  v record; b boolean; b2 boolean; b3 boolean; master_report text := '';
 begin
   insert into auth.users (id, email, email_confirmed_at, raw_user_meta_data, aud, role)
   values (u1, 'teste1@exemplo.invalid', now(), '{"nome":"T1"}', 'authenticated', 'authenticated'),
          (u2, 'teste2@exemplo.invalid', now(), '{"nome":"T2"}', 'authenticated', 'authenticated'),
-         (u3, 'teste3@exemplo.invalid', now(), '{"nome":"T3"}', 'authenticated', 'authenticated');
+         (u3, 'teste3@exemplo.invalid', now(), '{"nome":"T3"}', 'authenticated', 'authenticated'),
+         (u4, 'teste4@exemplo.invalid', now(), '{"nome":"T4"}', 'authenticated', 'authenticated');
+  insert into public.administradores_sistema (user_id) values (u4);
 
   -- U1 (com 2FA na sessão) cria o escritório E1
   perform set_config('request.jwt.claims', json_build_object('sub',u1,'role','authenticated','aal','aal2')::text, true);
@@ -33,6 +36,9 @@ begin
   select count(*) into n from public.escritorios; r := r || '3: U2 vê escritórios=' || n || ' (esp 1)' || E'\n';
   select count(*) into n from public.auditoria where escritorio_id = e1; r := r || '4: U2 vê auditoria do E1=' || n || ' (esp 0)' || E'\n';
   select count(*) into n from public.membros where escritorio_id = e1; r := r || '5: U2 vê membros do E1=' || n || ' (esp 0)' || E'\n';
+  select public.eh_admin_sistema() into b;
+  select count(*) into n from public.administradores_sistema;
+  master_report := 'U2=' || b || '/' || n;
   update public.empresas set razao_social = 'Hack' where escritorio_id = e1; get diagnostics n = row_count;
   r := r || '6: U2 alterou empresas do E1=' || n || ' (esp 0)' || E'\n';
   begin perform public.criar_convite(e1, 'x@exemplo.invalid', 'administrador'); r := r || 'FALHA 7: U2 convidou no E1' || E'\n';
@@ -92,6 +98,43 @@ begin
   begin update public.auditoria set evento = 'x' where escritorio_id = e1; r := r || 'FALHA 21: auditoria alterada' || E'\n';
   exception when others then r := r || 'ok 21: auditoria não pode ser alterada' || E'\n'; end;
 
-  select string_agg(seq || ':' || evento, ', ' order by seq) into aud from public.auditoria where escritorio_id = e1;
-  raise exception 'RELATORIO (tudo foi desfeito)%', r || 'auditoria do E1: ' || coalesce(aud, '');
+  -- Master bloqueado até trocar a senha; depois, só opera com 2FA (aal2).
+  perform set_config('request.jwt.claims', json_build_object('sub',u4,'role','authenticated','aal','aal2')::text, true);
+  execute 'set local role authenticated';
+  select public.eh_admin_sistema(), public.precisa_trocar_senha() into b, b2;
+  master_report := master_report || ',id=' || b || ',troca=' || b2;
+  select count(*) into n from public.empresas;
+  master_report := master_report || ',pré=' || n;
+  b3 := false;
+  begin
+    update public.administradores_sistema set exige_troca_senha = false where user_id = u4;
+    b3 := true;
+  exception when others then null; end;
+  master_report := master_report || ',liberou=' || b3;
+  execute 'reset role';
+  update public.administradores_sistema set exige_troca_senha = false where user_id = u4;
+
+  perform set_config('request.jwt.claims', json_build_object('sub',u4,'role','authenticated','aal','aal1')::text, true);
+  execute 'set local role authenticated';
+  select count(*) into n from public.empresas;
+  master_report := master_report || ',aal1-emp=' || n;
+  select count(*) into n from public.escritorios;
+  master_report := master_report || '/esc=' || n;
+  execute 'reset role';
+
+  perform set_config('request.jwt.claims', json_build_object('sub',u4,'role','authenticated','aal','aal2')::text, true);
+  execute 'set local role authenticated';
+  select count(*) into n from public.escritorios;
+  master_report := master_report || ',aal2-esc=' || n;
+  select count(*) into n from public.empresas;
+  master_report := master_report || '/emp=' || n;
+  update public.empresas set razao_social = 'Empresa alterada pelo master' where escritorio_id = e1;
+  get diagnostics n = row_count;
+  master_report := master_report || ',edit=' || n;
+  select * into v from public.verificar_cadeia_auditoria(e1);
+  master_report := master_report || ',cadeia=' || v.integra;
+  r := r || 'Master: ' || master_report || E'\n';
+  execute 'reset role';
+
+  raise exception 'RELATORIO (tudo foi desfeito)%', r;
 end $$;

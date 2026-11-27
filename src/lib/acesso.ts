@@ -5,15 +5,24 @@ export interface EstadoAcesso {
   aal: "aal1" | "aal2";
   temFator: boolean;
   papel: Papel | null; // papel no escritório atual; null = sem escritório
+  administradorSistema?: boolean;
+  exigeTrocaSenha?: boolean;
 }
 
 export type DestinoAcesso =
-  "/login" | "/login/2fa" | "/login/configurar-2fa" | "/primeiro-acesso" | null;
+  | "/login"
+  | "/login/2fa"
+  | "/login/configurar-2fa"
+  | "/primeiro-acesso"
+  | "/redefinir-senha"
+  | null;
 
 /** Para onde o usuário precisa ir antes de entrar no sistema (null = pode entrar). */
 export function destinoAcesso(e: EstadoAcesso): DestinoAcesso {
   if (!e.logado) return "/login";
+  if (e.administradorSistema && e.exigeTrocaSenha) return "/redefinir-senha";
   if (e.temFator && e.aal !== "aal2") return "/login/2fa";
+  if (e.administradorSistema && !e.temFator) return "/login/configurar-2fa";
   if (!e.papel) return "/primeiro-acesso";
   if ((e.papel === "administrador" || e.papel === "contador") && !e.temFator)
     return "/login/configurar-2fa";
