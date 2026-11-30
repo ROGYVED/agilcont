@@ -140,7 +140,10 @@ export async function consultarCNPJPublico(cnpj: string): Promise<ResultadoConsu
     console.error("A fonte pública não retornou a razão social do CNPJ consultado.");
     throw new ErroConsultaCNPJ("A fonte pública retornou dados incompletos. Tente novamente.", 502);
   }
-  if (typeof dados.opcao_pelo_simples !== "boolean" || typeof dados.opcao_pelo_mei !== "boolean") {
+  if (
+    (dados.opcao_pelo_simples !== null && typeof dados.opcao_pelo_simples !== "boolean") ||
+    (dados.opcao_pelo_mei !== null && typeof dados.opcao_pelo_mei !== "boolean")
+  ) {
     console.error("A fonte pública não retornou os indicadores do Simples Nacional e do MEI.");
     throw new ErroConsultaCNPJ("A fonte pública retornou dados incompletos. Tente novamente.", 502);
   }
@@ -166,8 +169,8 @@ export async function consultarCNPJPublico(cnpj: string): Promise<ResultadoConsu
       naturezaJuridica: texto(dados.natureza_juridica),
       municipio: texto(dados.municipio),
       uf: texto(dados.uf).toUpperCase(),
-      optanteSimples: dados.opcao_pelo_simples,
-      optanteMei: dados.opcao_pelo_mei,
+      optanteSimples: dados.opcao_pelo_simples === true,
+      optanteMei: dados.opcao_pelo_mei === true,
       abertura: texto(dados.data_inicio_atividade),
     },
   };
