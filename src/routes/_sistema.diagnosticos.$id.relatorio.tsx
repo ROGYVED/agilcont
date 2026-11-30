@@ -154,8 +154,8 @@ function Pagina() {
                 resultados: d.resultados.map((r) => ({
                   regime: r.regime,
                   resultado: r.resultado,
-                  tributosAnuais: r.tributosAnuais,
-                  faltando: r.faltando,
+                  ...(r.tributosAnuais === undefined ? {} : { tributosAnuais: r.tributosAnuais }),
+                  ...(r.faltando === undefined ? {} : { faltando: r.faltando }),
                 })),
               });
               toast.success("PDF gerado.");

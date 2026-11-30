@@ -8,7 +8,7 @@ export interface LandingPublica {
 }
 
 export interface LeadPublicoEntrada {
-  slug: string;
+  slug?: string;
   nomeContato: string;
   email: string;
   telefone: string;
@@ -17,7 +17,7 @@ export interface LeadPublicoEntrada {
   periodoInicio: string;
   periodoFim: string;
   regimeAtual: "simples" | "presumido" | "real" | "mei" | "nao_sei";
-  consentiu: boolean;
+  consentiuContato: boolean;
 }
 
 const mensagemDaFalha = async (error: unknown) => {
@@ -58,7 +58,7 @@ export async function enviarLeadPublico(entrada: LeadPublicoEntrada) {
   const { data, error } = await supabase.functions.invoke("lead-captura", {
     body: {
       acao: "capturar",
-      slug: entrada.slug,
+      ...(entrada.slug ? { slug: entrada.slug } : {}),
       nomeContato: entrada.nomeContato.trim(),
       email: entrada.email.trim(),
       telefone: apenasDigitos(entrada.telefone),
@@ -67,10 +67,19 @@ export async function enviarLeadPublico(entrada: LeadPublicoEntrada) {
       periodoInicio: entrada.periodoInicio,
       periodoFim: entrada.periodoFim,
       regimeAtual: entrada.regimeAtual,
-      consentiu: entrada.consentiu,
+      consentiuContato: entrada.consentiuContato,
     },
   });
   if (error) throw new Error(await mensagemDaFalha(error));
   if (typeof data !== "object" || data === null || data.recebida !== true)
     throw new Error("O servidor não confirmou o recebimento. Tente novamente.");
+}
+
+export async function enviarWhatsAppLead(leadId: string) {
+  const { data, error } = await supabase.functions.invoke("lead-whatsapp", {
+    body: { leadId },
+  });
+  if (error) throw new Error(await mensagemDaFalha(error));
+  if (typeof data !== "object" || data === null || data.sent !== true)
+    throw new Error("O servidor não confirmou o envio da mensagem.");
 }

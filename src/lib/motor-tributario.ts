@@ -108,15 +108,17 @@ export function calcularTributacao(
     );
     simplesAnual = arredondar(dados.faturamento12m * efetiva);
   }
+  const simplesMensais = simplesAnual ? arredondar(simplesAnual / 12) : undefined;
+  const simplesAliquota =
+    simplesAnual && dados.faturamento12m
+      ? arredondar((simplesAnual / dados.faturamento12m) * 100)
+      : undefined;
   resultados.push({
     regime: "simples",
     resultado: simplesFaltando.length ? "B" : "A",
-    tributosMensais: simplesAnual ? arredondar(simplesAnual / 12) : undefined,
-    tributosAnuais: simplesAnual,
-    aliquotaEfetiva:
-      simplesAnual && dados.faturamento12m
-        ? arredondar((simplesAnual / dados.faturamento12m) * 100)
-        : undefined,
+    ...(simplesMensais === undefined ? {} : { tributosMensais: simplesMensais }),
+    ...(simplesAnual === undefined ? {} : { tributosAnuais: simplesAnual }),
+    ...(simplesAliquota === undefined ? {} : { aliquotaEfetiva: simplesAliquota }),
     faltando: simplesFaltando,
     riscos: simplesFaltando.length ? ["Dados essenciais pendentes"] : [],
     memoria: simplesAnual
@@ -148,15 +150,17 @@ export function calcularTributacao(
     const csll = dados.faturamento12m * presuncaoCSLL * 0.09;
     lpAnual = arredondar(irpj + csll);
   }
+  const lpMensais = lpAnual ? arredondar(lpAnual / 12) : undefined;
+  const lpAliquota =
+    lpAnual && dados.faturamento12m
+      ? arredondar((lpAnual / dados.faturamento12m) * 100)
+      : undefined;
   resultados.push({
     regime: "presumido",
     resultado: lpFaltando.length ? "B" : "A",
-    tributosMensais: lpAnual ? arredondar(lpAnual / 12) : undefined,
-    tributosAnuais: lpAnual,
-    aliquotaEfetiva:
-      lpAnual && dados.faturamento12m
-        ? arredondar((lpAnual / dados.faturamento12m) * 100)
-        : undefined,
+    ...(lpMensais === undefined ? {} : { tributosMensais: lpMensais }),
+    ...(lpAnual === undefined ? {} : { tributosAnuais: lpAnual }),
+    ...(lpAliquota === undefined ? {} : { aliquotaEfetiva: lpAliquota }),
     faltando: lpFaltando,
     riscos: lpFaltando.length ? ["Dados essenciais pendentes"] : [],
     memoria: lpAnual
@@ -183,15 +187,17 @@ export function calcularTributacao(
     const lucro = Math.max(0, dados.faturamento12m - (dados.despesasOperacionais ?? 0));
     lrAnual = arredondar(lucro * 0.24);
   }
+  const lrMensais = lrAnual ? arredondar(lrAnual / 12) : undefined;
+  const lrAliquota =
+    lrAnual && dados.faturamento12m
+      ? arredondar((lrAnual / dados.faturamento12m) * 100)
+      : undefined;
   resultados.push({
     regime: "real",
     resultado: lrFaltando.length ? "B" : "A",
-    tributosMensais: lrAnual ? arredondar(lrAnual / 12) : undefined,
-    tributosAnuais: lrAnual,
-    aliquotaEfetiva:
-      lrAnual && dados.faturamento12m
-        ? arredondar((lrAnual / dados.faturamento12m) * 100)
-        : undefined,
+    ...(lrMensais === undefined ? {} : { tributosMensais: lrMensais }),
+    ...(lrAnual === undefined ? {} : { tributosAnuais: lrAnual }),
+    ...(lrAliquota === undefined ? {} : { aliquotaEfetiva: lrAliquota }),
     faltando: lrFaltando,
     riscos: lrFaltando.length ? ["Dados insuficientes para o Lucro Real"] : [],
     memoria: lrAnual

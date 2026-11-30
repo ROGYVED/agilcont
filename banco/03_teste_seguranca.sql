@@ -6,7 +6,9 @@
 do $$
 declare
   u1 uuid := gen_random_uuid(); u2 uuid := gen_random_uuid(); u3 uuid := gen_random_uuid();
-  u4 uuid := gen_random_uuid(); e1 uuid; e2 uuid; tok text; n int; r text := E'\n';
+  u4 uuid := gen_random_uuid(); e1 uuid; e2 uuid; lead_global uuid; empresa_convertida uuid;
+  lead_whatsapp uuid; diagnostico_convertido uuid; tok text; n int; r text := E'\n';
+  v_rate_hash text := repeat(md5(gen_random_uuid()::text), 2); v_rate_ok boolean; v_preparado jsonb;
   v record; b boolean; b2 boolean; b3 boolean; master_report text := '';
 begin
   insert into auth.users (id, email, email_confirmed_at, raw_user_meta_data, aud, role)
@@ -28,6 +30,23 @@ begin
     e1, 'Prospecto A1', 'prospecto@exemplo.invalid', '11987654321', '00123456000149',
     'Empresa Prospecto A1', 120000, '2025-11', '2026-10', now(), 'captacao-v1'
   );
+  execute 'reset role';
+  execute 'set local role service_role';
+  insert into public.leads (
+    escritorio_id, nome_contato, email, telefone, cnpj, razao_social,
+    faturamento_declarado, periodo_inicio, periodo_fim, consentimento_em, consentimento_versao
+  ) values (
+    null, 'Prospecto Global', 'global@exemplo.invalid', '11987654321', '00123456000149',
+    'Empresa Prospecto Global', 120000, '2025-11', '2026-10', now(), 'captacao-v2-master-whatsapp'
+  ) returning id into lead_global;
+  insert into public.leads (
+    escritorio_id, nome_contato, email, telefone, cnpj, razao_social,
+    faturamento_declarado, periodo_inicio, periodo_fim, consentimento_em, consentimento_versao
+  ) values (
+    null, 'Prospecto WhatsApp', 'whatsapp@exemplo.invalid', '11987654321', '00123456000149',
+    'Empresa Prospecto WhatsApp', 120000, '2025-11', '2026-10', now(), 'captacao-v2-master-whatsapp'
+  ) returning id into lead_whatsapp;
+  execute 'reset role';
   begin
     insert into public.empresas (escritorio_id, cnpj, razao_social) values (gen_random_uuid(), '00123456000150', 'Invasora');
     r := r || 'FALHA 1: inseriu empresa em escritório alheio' || E'\n';
@@ -44,6 +63,13 @@ begin
   select count(*) into n from public.auditoria where escritorio_id = e1; r := r || '4: U2 vê auditoria do E1=' || n || ' (esp 0)' || E'\n';
   select count(*) into n from public.membros where escritorio_id = e1; r := r || '5: U2 vê membros do E1=' || n || ' (esp 0)' || E'\n';
   select count(*) into n from public.leads where escritorio_id = e1; r := r || '5a: U2 vê leads do E1=' || n || ' (esp 0)' || E'\n';
+  select count(*) into n from public.leads where id = lead_global; r := r || '5c: U2 vê lead global=' || n || ' (esp 0)' || E'\n';
+  begin
+    perform public.expurgar_leads_expirados();
+    r := r || '5d: U2 executou expurgo=FALHA' || E'\n';
+  exception when insufficient_privilege then
+    r := r || '5d: U2 não executa expurgo=ok' || E'\n';
+  end;
   update public.leads set etapa = 'contato' where escritorio_id = e1; get diagnostics n = row_count;
   r := r || '5b: U2 alterou leads do E1=' || n || ' (esp 0)' || E'\n';
   select public.eh_admin_sistema() into b;
@@ -114,6 +140,35 @@ begin
   );
     r := r || 'FALHA 20b: visitante inseriu lead diretamente' || E'\n';
   exception when others then r := r || 'ok 20b: visitante não grava lead diretamente' || E'\n'; end;
+  begin
+    perform public.permitir_tentativa_captacao(v_rate_hash);
+    r := r || 'FALHA 20c: visitante usou o limitador interno' || E'\n';
+  exception when others then r := r || 'ok 20c: visitante não usa o limitador interno' || E'\n'; end;
+  execute 'reset role';
+
+  execute 'set local role service_role';
+  for i in 1..5 loop
+    v_rate_ok := public.permitir_tentativa_captacao(v_rate_hash);
+    if not v_rate_ok then
+      r := r || 'FALHA 20d: limitador bloqueou antes da quinta tentativa' || E'\n';
+      exit;
+    end if;
+  end loop;
+  v_rate_ok := public.permitir_tentativa_captacao(v_rate_hash);
+  if v_rate_ok then
+    r := r || 'FALHA 20e: limitador aceitou a sexta tentativa' || E'\n';
+  else
+    r := r || 'ok 20e: limitador bloqueia a sexta tentativa' || E'\n';
+  end if;
+  update public.lead_captacao_limites
+    set janela_iniciada_em = now() - interval '16 minutes'
+    where ip_hash = v_rate_hash;
+  v_rate_ok := public.permitir_tentativa_captacao(v_rate_hash);
+  if v_rate_ok then
+    r := r || 'ok 20f: limitador libera após a janela' || E'\n';
+  else
+    r := r || 'FALHA 20f: limitador não reiniciou a janela' || E'\n';
+  end if;
   execute 'reset role';
 
   -- Auditoria imutável (mesmo para o dono do banco)
@@ -142,6 +197,8 @@ begin
   master_report := master_report || ',aal1-emp=' || n;
   select count(*) into n from public.escritorios;
   master_report := master_report || '/esc=' || n;
+  select count(*) into n from public.leads where id = lead_global;
+  master_report := master_report || '/aal1-global=' || n;
   execute 'reset role';
 
   perform set_config('request.jwt.claims', json_build_object('sub',u4,'role','authenticated','aal','aal2')::text, true);
@@ -150,6 +207,69 @@ begin
   master_report := master_report || ',aal2-esc=' || n;
   select count(*) into n from public.empresas;
   master_report := master_report || '/emp=' || n;
+  perform public.atribuir_lead_global(lead_global, e1, u3);
+  select (resultado ->> 'empresaId')::uuid, (resultado ->> 'diagnosticoId')::uuid
+    into empresa_convertida, diagnostico_convertido
+    from (select public.converter_lead(lead_global) as resultado) conversao;
+  select count(*) into n
+    from public.leads
+    where id = lead_global
+      and escritorio_id = e1
+      and responsavel_id = u3
+      and etapa = 'convertido'
+      and empresa_id = empresa_convertida
+      and diagnostico_id = diagnostico_convertido;
+  master_report := master_report || ',lead-convertido=' || n || '(esp 1)';
+  select count(*) into n from public.diagnosticos where id = diagnostico_convertido;
+  master_report := master_report || ',diagnostico-criado=' || n || '(esp 1)';
+  perform public.atribuir_lead_global(lead_whatsapp, e1, u3);
+  v_preparado := public.preparar_envio_whatsapp_lead(lead_whatsapp);
+  if v_preparado ->> 'eventoId' is not null then
+    master_report := master_report || ',whatsapp-consentido=reservado';
+  else
+    master_report := master_report || ',whatsapp-consentido=FALHA';
+  end if;
+  begin
+    perform public.preparar_envio_whatsapp_lead(lead_whatsapp);
+    master_report := master_report || ',whatsapp-duplicado=FALHA';
+  exception when others then
+    master_report := master_report || ',whatsapp-duplicado=bloqueado';
+  end;
+  execute 'reset role';
+  execute 'set local role service_role';
+  update public.leads_eventos
+    set criado_em = now() - interval '20 minutes'
+    where id = (v_preparado ->> 'eventoId')::uuid;
+  execute 'reset role';
+  execute 'set local role authenticated';
+  begin
+    perform public.preparar_envio_whatsapp_lead(lead_whatsapp);
+    master_report := master_report || ',whatsapp-envio-antigo=FALHA';
+  exception when others then
+    master_report := master_report || ',whatsapp-envio-antigo=bloqueado';
+  end;
+  execute 'reset role';
+  execute 'set local role service_role';
+  update public.leads_eventos
+    set tipo = 'mensagem_falhou',
+        detalhes = detalhes || '{"falha":"sem_resposta"}'::jsonb
+    where id = (v_preparado ->> 'eventoId')::uuid;
+  execute 'reset role';
+  execute 'set local role authenticated';
+  begin
+    perform public.preparar_envio_whatsapp_lead(lead_whatsapp);
+    master_report := master_report || ',whatsapp-resultado-ambiguo=FALHA';
+  exception when others then
+    master_report := master_report || ',whatsapp-resultado-ambiguo=bloqueado';
+  end;
+  begin
+    perform public.preparar_envio_whatsapp_lead(
+      (select l.id from public.leads l where l.email = 'prospecto@exemplo.invalid')
+    );
+    master_report := master_report || ',whatsapp-sem-consentimento=FALHA';
+  exception when others then
+    master_report := master_report || ',whatsapp-sem-consentimento=bloqueado';
+  end;
   update public.empresas set razao_social = 'Empresa alterada pelo master' where escritorio_id = e1;
   get diagnostics n = row_count;
   master_report := master_report || ',edit=' || n;

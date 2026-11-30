@@ -78,7 +78,7 @@ function PaginaCaptacao() {
   const { data: escritorio } = useSuspenseQuery(qLanding(slug));
   const periodo = periodoPadrao();
   const [regimeAtual, setRegimeAtual] = useState<LeadPublicoEntrada["regimeAtual"]>("nao_sei");
-  const [consentiu, setConsentiu] = useState(false);
+  const [consentiuContato, setConsentiuContato] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [enviado, setEnviado] = useState(false);
   const [erro, setErro] = useState("");
@@ -97,7 +97,7 @@ function PaginaCaptacao() {
       periodoInicio: String(form.get("periodoInicio") ?? ""),
       periodoFim: String(form.get("periodoFim") ?? ""),
       regimeAtual,
-      consentiu,
+      consentiuContato,
     };
     setEnviando(true);
     try {
@@ -124,7 +124,7 @@ function PaginaCaptacao() {
         </Link>
         <span className="hidden items-center gap-2 text-xs text-muted-foreground sm:inline-flex">
           <LockKeyhole className="size-3.5 text-primary" />
-          Link privado do escritório
+          Solicitação protegida
         </span>
       </header>
 
@@ -140,7 +140,8 @@ function PaginaCaptacao() {
           <p className="mt-5 text-base leading-7 text-muted-foreground">
             Envie algumas informações para{" "}
             <strong className="font-semibold text-foreground">{escritorio.nomeEscritorio}</strong>.
-            A equipe poderá avaliar os dados e entrar em contato para os próximos passos.
+            A solicitação será registrada na fila segura do ÁgilConte e distribuída à equipe
+            responsável, que poderá entrar em contato para os próximos passos.
           </p>
           <div className="mt-8 space-y-4 rounded-3xl border bg-card/60 p-5 sm:p-6">
             <div className="flex gap-3">
@@ -182,8 +183,8 @@ function PaginaCaptacao() {
               </div>
               <h2 className="mt-6 text-2xl font-semibold">Solicitação recebida</h2>
               <p className="mx-auto mt-3 max-w-md text-sm leading-6 text-muted-foreground">
-                Seus dados foram enviados com segurança para {escritorio.nomeEscritorio}. A equipe
-                poderá entrar em contato para revisar as informações e dar continuidade.
+                Seus dados foram enviados com segurança. A equipe responsável poderá entrar em
+                contato para revisar as informações e dar continuidade.
               </p>
               <p className="mt-5 text-xs text-muted-foreground">
                 Este envio não representa um diagnóstico tributário definitivo.
@@ -332,17 +333,17 @@ function PaginaCaptacao() {
                 <div className="flex items-start gap-3 rounded-xl border border-primary/20 bg-primary/5 p-4">
                   <Checkbox
                     id="consentimento"
-                    checked={consentiu}
-                    onCheckedChange={(valor) => setConsentiu(valor === true)}
-                    aria-label="Autorizo o uso dos dados para o pré-diagnóstico"
+                    checked={consentiuContato}
+                    onCheckedChange={(valor) => setConsentiuContato(valor === true)}
+                    aria-label="Autorizo o tratamento dos dados e o contato pelo WhatsApp"
                   />
                   <Label
                     htmlFor="consentimento"
                     className="cursor-pointer text-xs leading-5 text-muted-foreground"
                   >
-                    Autorizo o envio dos dados acima a {escritorio.nomeEscritorio} para contato e
-                    elaboração de um pré-diagnóstico tributário. Estou ciente de que a análise é
-                    preliminar e depende de revisão profissional.
+                    Autorizo o ÁgilConte a tratar estes dados para preparar a análise preliminar e
+                    compartilhá-los com o escritório contábil designado. Autorizo também o contato
+                    pelo WhatsApp e estou ciente de que a análise depende de revisão profissional.
                   </Label>
                 </div>
                 {erro && (
@@ -358,14 +359,13 @@ function PaginaCaptacao() {
                   variant="assinatura"
                   size="lg"
                   className="w-full rounded-xl"
-                  disabled={enviando || !consentiu}
+                  disabled={enviando || !consentiuContato}
                 >
                   {enviando ? <Loader2 className="animate-spin" /> : <ArrowRight />}
                   {enviando ? "Enviando solicitação..." : "Solicitar pré-diagnóstico"}
                 </Button>
                 <p className="flex items-center justify-center gap-1.5 text-center text-xs text-muted-foreground">
-                  <LockKeyhole className="size-3.5" />
-                  Seus dados serão encaminhados apenas a este escritório.
+                  <LockKeyhole className="size-3.5" />O resultado não será exibido publicamente.
                 </p>
               </form>
             </>

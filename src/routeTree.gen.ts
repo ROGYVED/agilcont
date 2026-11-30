@@ -12,7 +12,10 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as SistemaRouteImport } from './routes/_sistema'
 import { Route as CadastroRouteImport } from './routes/cadastro'
+import { Route as DiagnosticoRouteImport } from './routes/diagnostico'
+import { Route as DownloadRouteImport } from './routes/download'
 import { Route as EsqueciSenhaRouteImport } from './routes/esqueci-senha'
+import { Route as MasterRouteImport } from './routes/master'
 import { Route as PrimeiroAcessoRouteImport } from './routes/primeiro-acesso'
 import { Route as RedefinirSenhaRouteImport } from './routes/redefinir-senha'
 import { Route as SistemaAuditoriaRouteImport } from './routes/_sistema.auditoria'
@@ -50,9 +53,24 @@ const CadastroRoute = CadastroRouteImport.update({
   path: '/cadastro',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DiagnosticoRoute = DiagnosticoRouteImport.update({
+  id: '/diagnostico',
+  path: '/diagnostico',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DownloadRoute = DownloadRouteImport.update({
+  id: '/download',
+  path: '/download',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const EsqueciSenhaRoute = EsqueciSenhaRouteImport.update({
   id: '/esqueci-senha',
   path: '/esqueci-senha',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MasterRoute = MasterRouteImport.update({
+  id: '/master',
+  path: '/master',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PrimeiroAcessoRoute = PrimeiroAcessoRouteImport.update({
@@ -174,7 +192,10 @@ const SistemaDiagnosticosIdRelatorioRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/cadastro': typeof CadastroRoute
+  '/diagnostico': typeof DiagnosticoRoute
+  '/download': typeof DownloadRoute
   '/esqueci-senha': typeof EsqueciSenhaRoute
+  '/master': typeof MasterRoute
   '/primeiro-acesso': typeof PrimeiroAcessoRoute
   '/redefinir-senha': typeof RedefinirSenhaRoute
   '/auditoria': typeof SistemaAuditoriaRoute
@@ -201,7 +222,10 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/cadastro': typeof CadastroRoute
+  '/diagnostico': typeof DiagnosticoRoute
+  '/download': typeof DownloadRoute
   '/esqueci-senha': typeof EsqueciSenhaRoute
+  '/master': typeof MasterRoute
   '/primeiro-acesso': typeof PrimeiroAcessoRoute
   '/redefinir-senha': typeof RedefinirSenhaRoute
   '/auditoria': typeof SistemaAuditoriaRoute
@@ -230,7 +254,10 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/_sistema': typeof SistemaRouteWithChildren
   '/cadastro': typeof CadastroRoute
+  '/diagnostico': typeof DiagnosticoRoute
+  '/download': typeof DownloadRoute
   '/esqueci-senha': typeof EsqueciSenhaRoute
+  '/master': typeof MasterRoute
   '/primeiro-acesso': typeof PrimeiroAcessoRoute
   '/redefinir-senha': typeof RedefinirSenhaRoute
   '/_sistema/auditoria': typeof SistemaAuditoriaRoute
@@ -259,7 +286,10 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/cadastro'
+    | '/diagnostico'
+    | '/download'
     | '/esqueci-senha'
+    | '/master'
     | '/primeiro-acesso'
     | '/redefinir-senha'
     | '/auditoria'
@@ -286,7 +316,10 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/cadastro'
+    | '/diagnostico'
+    | '/download'
     | '/esqueci-senha'
+    | '/master'
     | '/primeiro-acesso'
     | '/redefinir-senha'
     | '/auditoria'
@@ -314,7 +347,10 @@ export interface FileRouteTypes {
     | '/'
     | '/_sistema'
     | '/cadastro'
+    | '/diagnostico'
+    | '/download'
     | '/esqueci-senha'
+    | '/master'
     | '/primeiro-acesso'
     | '/redefinir-senha'
     | '/_sistema/auditoria'
@@ -343,7 +379,10 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   SistemaRoute: typeof SistemaRouteWithChildren
   CadastroRoute: typeof CadastroRoute
+  DiagnosticoRoute: typeof DiagnosticoRoute
+  DownloadRoute: typeof DownloadRoute
   EsqueciSenhaRoute: typeof EsqueciSenhaRoute
+  MasterRoute: typeof MasterRoute
   PrimeiroAcessoRoute: typeof PrimeiroAcessoRoute
   RedefinirSenhaRoute: typeof RedefinirSenhaRoute
   ConviteTokenRoute: typeof ConviteTokenRoute
@@ -376,11 +415,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CadastroRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/diagnostico': {
+      id: '/diagnostico'
+      path: '/diagnostico'
+      fullPath: '/diagnostico'
+      preLoaderRoute: typeof DiagnosticoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/download': {
+      id: '/download'
+      path: '/download'
+      fullPath: '/download'
+      preLoaderRoute: typeof DownloadRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/esqueci-senha': {
       id: '/esqueci-senha'
       path: '/esqueci-senha'
       fullPath: '/esqueci-senha'
       preLoaderRoute: typeof EsqueciSenhaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/master': {
+      id: '/master'
+      path: '/master'
+      fullPath: '/master'
+      preLoaderRoute: typeof MasterRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/primeiro-acesso': {
@@ -583,7 +643,10 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   SistemaRoute: SistemaRouteWithChildren,
   CadastroRoute: CadastroRoute,
+  DiagnosticoRoute: DiagnosticoRoute,
+  DownloadRoute: DownloadRoute,
   EsqueciSenhaRoute: EsqueciSenhaRoute,
+  MasterRoute: MasterRoute,
   PrimeiroAcessoRoute: PrimeiroAcessoRoute,
   RedefinirSenhaRoute: RedefinirSenhaRoute,
   ConviteTokenRoute: ConviteTokenRoute,

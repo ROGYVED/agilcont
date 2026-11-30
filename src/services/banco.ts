@@ -107,10 +107,9 @@ export async function carregarSessao(): Promise<Sessao | null> {
     administradorSistema && typeof window !== "undefined"
       ? window.localStorage.getItem("agilcont.masterEscritorio")
       : null;
-  const atual =
-    (escritorioSalvo && vinculos.find((v) => v.escritorioId === escritorioSalvo)) ||
-    vinculos[0] ||
-    null;
+  const atual = administradorSistema
+    ? (vinculos.find((v) => v.escritorioId === escritorioSalvo) ?? null)
+    : (vinculos[0] ?? null);
   return {
     userId: user.id,
     email: user.email ?? "",
@@ -139,6 +138,11 @@ export const destinoDaSessao = (s: Sessao | null) =>
 export function selecionarEscritorioSessao(escritorioId: string) {
   if (typeof window === "undefined") throw new Error("A seleção de escritório exige um navegador.");
   window.localStorage.setItem("agilcont.masterEscritorio", escritorioId);
+}
+
+export function limparEscritorioSessao() {
+  if (typeof window === "undefined") throw new Error("A seleção de escritório exige um navegador.");
+  window.localStorage.removeItem("agilcont.masterEscritorio");
 }
 
 export async function entrar(email: string, senha: string) {
@@ -458,7 +462,8 @@ const etapasLead: EtapaLead[] = ["novo", "contato", "analise", "convertido", "pe
 
 export interface LeadCaptado {
   id: string;
-  escritorioId: string;
+  escritorioId: string | null;
+  responsavelId: string | null;
   nomeContato: string;
   email: string;
   telefone: string;
@@ -474,9 +479,52 @@ export interface LeadCaptado {
   periodoFim: string;
   regimeAtual: Regime;
   etapa: EtapaLead;
+  empresaId: string | null;
+  diagnosticoId: string | null;
   consentimentoEm: string;
+  consentimentoVersao: string;
   criadoEm: string;
   atualizadoEm: string;
+  expiraEm: string | null;
+  mensagemEnviada: boolean;
+}
+
+export interface EscritorioResumoMaster {
+  id: string;
+  nome: string;
+  cidade: string | null;
+  uf: string | null;
+  empresas: number;
+  diagnosticos: number;
+  leads: number;
+}
+
+export interface ResumoMaster {
+  totais: {
+    escritorios: number;
+    empresas: number;
+    diagnosticos: number;
+    leads: number;
+    leadsSemAtribuicao: number;
+    leadsPorEtapa: Record<string, number>;
+  };
+  escritorios: EscritorioResumoMaster[];
+}
+
+export interface PaginaLeads {
+  leads: LeadCaptado[];
+  total: number;
+}
+
+const TAMANHO_PAGINA_LEADS = 50;
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+function numeroDoResumo(value: unknown, campo: string) {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0)
+    throw new Error(`O resumo global retornou um valor inválido em ${campo}.`);
+  return value;
 }
 
 function deLead(lead: Tabela<"leads">): LeadCaptado {
@@ -485,6 +533,7 @@ function deLead(lead: Tabela<"leads">): LeadCaptado {
   return {
     id: lead.id,
     escritorioId: lead.escritorio_id,
+    responsavelId: lead.responsavel_id,
     nomeContato: lead.nome_contato,
     email: lead.email,
     telefone: lead.telefone,
@@ -500,21 +549,132 @@ function deLead(lead: Tabela<"leads">): LeadCaptado {
     periodoFim: lead.periodo_fim,
     regimeAtual: lead.regime_atual,
     etapa: lead.etapa as EtapaLead,
+    empresaId: lead.empresa_id,
+    diagnosticoId: lead.diagnostico_id,
     consentimentoEm: lead.consentimento_em,
+    consentimentoVersao: lead.consentimento_versao,
     criadoEm: lead.criado_em,
     atualizadoEm: lead.atualizado_em,
+    expiraEm: lead.expira_em,
+    mensagemEnviada: false,
   };
 }
 
 export async function listarLeadsBanco(escritorioId: string) {
-  const r = ok(
+  const leads = ok(
     await supabase
       .from("leads")
       .select("*")
       .eq("escritorio_id", escritorioId)
       .order("criado_em", { ascending: false }),
   );
-  return r.map((lead) => deLead(lead));
+  if (leads.length === 0) return [];
+  const eventos = ok(
+    await supabase
+      .from("leads_eventos")
+      .select("lead_id")
+      .in(
+        "lead_id",
+        leads.map((lead) => lead.id),
+      )
+      .eq("tipo", "mensagem_enviada"),
+  );
+  const enviados = new Set(eventos.map((evento) => evento.lead_id));
+  return leads.map((lead) => ({ ...deLead(lead), mensagemEnviada: enviados.has(lead.id) }));
+}
+
+export async function listarLeadsGlobaisBanco(pagina = 0): Promise<PaginaLeads> {
+  const { data, error, count } = await supabase
+    .from("leads")
+    .select("*", { count: "exact" })
+    .is("escritorio_id", null)
+    .order("criado_em", { ascending: false })
+    .range(pagina * TAMANHO_PAGINA_LEADS, (pagina + 1) * TAMANHO_PAGINA_LEADS - 1);
+  if (error) throw error;
+  if (data === null) throw new Error("Resposta vazia ao carregar a fila global de leads.");
+  return { leads: data.map((lead) => deLead(lead)), total: count ?? data.length };
+}
+
+export async function listarLeadsMasterBanco(pagina = 0): Promise<PaginaLeads> {
+  const { data, error, count } = await supabase
+    .from("leads")
+    .select("*", { count: "exact" })
+    .order("criado_em", { ascending: false })
+    .range(pagina * TAMANHO_PAGINA_LEADS, (pagina + 1) * TAMANHO_PAGINA_LEADS - 1);
+  if (error) throw error;
+  if (data === null) throw new Error("Resposta vazia ao carregar os leads globais.");
+  return { leads: data.map((lead) => deLead(lead)), total: count ?? data.length };
+}
+
+export async function obterResumoMasterBanco(): Promise<ResumoMaster> {
+  const dados = ok(await supabase.rpc("resumo_master_global"));
+  if (!isRecord(dados) || !isRecord(dados["totais"]) || !Array.isArray(dados["escritorios"]))
+    throw new Error("O servidor retornou um resumo global inválido.");
+  const totais = dados["totais"];
+  const etapas = totais["leadsPorEtapa"];
+  if (!isRecord(etapas)) throw new Error("O resumo global de etapas é inválido.");
+
+  const leadsPorEtapa = Object.fromEntries(
+    Object.entries(etapas).map(([etapa, total]) => [etapa, numeroDoResumo(total, etapa)]),
+  );
+  const escritorios = dados["escritorios"].map((item) => {
+    if (
+      !isRecord(item) ||
+      typeof item["id"] !== "string" ||
+      typeof item["nome"] !== "string" ||
+      !(typeof item["cidade"] === "string" || item["cidade"] === null) ||
+      !(typeof item["uf"] === "string" || item["uf"] === null)
+    ) {
+      throw new Error("O resumo global contém um escritório inválido.");
+    }
+    return {
+      id: item["id"],
+      nome: item["nome"],
+      cidade: item["cidade"],
+      uf: item["uf"],
+      empresas: numeroDoResumo(item["empresas"], "empresas"),
+      diagnosticos: numeroDoResumo(item["diagnosticos"], "diagnósticos"),
+      leads: numeroDoResumo(item["leads"], "leads"),
+    };
+  });
+
+  return {
+    totais: {
+      escritorios: numeroDoResumo(totais["escritorios"], "escritórios"),
+      empresas: numeroDoResumo(totais["empresas"], "empresas"),
+      diagnosticos: numeroDoResumo(totais["diagnosticos"], "diagnósticos"),
+      leads: numeroDoResumo(totais["leads"], "leads"),
+      leadsSemAtribuicao: numeroDoResumo(totais["leadsSemAtribuicao"], "leads sem atribuição"),
+      leadsPorEtapa,
+    },
+    escritorios,
+  };
+}
+
+export async function atribuirLeadGlobalBanco(
+  leadId: string,
+  escritorioId: string,
+  responsavelId: string,
+) {
+  semErro(
+    await supabase.rpc("atribuir_lead_global", {
+      p_lead_id: leadId,
+      p_escritorio_id: escritorioId,
+      p_responsavel_id: responsavelId,
+    }),
+  );
+}
+
+export async function converterLeadBanco(leadId: string) {
+  const resultado = ok(await supabase.rpc("converter_lead", { p_lead_id: leadId }));
+  if (
+    !isRecord(resultado) ||
+    typeof resultado["empresaId"] !== "string" ||
+    typeof resultado["diagnosticoId"] !== "string"
+  ) {
+    throw new Error("O servidor retornou um resultado inválido ao converter o lead.");
+  }
+  return { empresaId: resultado["empresaId"], diagnosticoId: resultado["diagnosticoId"] };
 }
 
 export async function atualizarEtapaLeadBanco(
@@ -522,6 +682,11 @@ export async function atualizarEtapaLeadBanco(
   leadId: string,
   etapa: EtapaLead,
 ) {
+  if (etapa === "convertido") {
+    await converterLeadBanco(leadId);
+    return;
+  }
+
   const r = await supabase
     .from("leads")
     .update({ etapa, atualizado_em: new Date().toISOString() })

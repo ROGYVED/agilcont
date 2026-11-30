@@ -65,6 +65,9 @@ function PaginaInicial() {
           <a className="transition-colors hover:text-foreground" href="#seguranca">
             Segurança
           </a>
+          <a className="transition-colors hover:text-foreground" href="#download">
+            Aplicativo desktop
+          </a>
         </nav>
         <Button asChild variant="outline" className="rounded-full px-5">
           <Link to="/login">Acessar sistema</Link>
@@ -101,7 +104,7 @@ function PaginaInicial() {
               href="#diagnostico"
               className="inline-flex items-center gap-2 rounded-full px-4 py-3 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
             >
-              Como funciona o pré-diagnóstico <ArrowDown className="size-4" />
+              Solicitar pré-diagnóstico <ArrowDown className="size-4" />
             </a>
           </div>
           <div className="mt-12 flex flex-wrap gap-x-7 gap-y-3 text-xs text-muted-foreground">
@@ -243,12 +246,12 @@ function PaginaInicial() {
               Comece com os dados da sua empresa.
             </h2>
             <p className="mt-5 leading-7 text-muted-foreground">
-              Escritórios contábeis podem compartilhar um link exclusivo para receber solicitações
-              de pré-diagnóstico. A empresa informa seus dados e o escritório conduz a análise.
+              Informe os dados básicos da empresa. O ÁgilConte consulta as informações públicas do
+              CNPJ e encaminha a solicitação para distribuição à equipe contábil responsável.
             </p>
             <p className="mt-3 text-sm leading-6 text-muted-foreground">
-              O resultado é preliminar, depende da qualidade das informações e não substitui a
-              avaliação de um profissional contábil.
+              O resultado não aparece neste site. Toda análise depende da qualidade das informações
+              e da revisão de um profissional contábil.
             </p>
           </div>
           <div className="vidro relative overflow-hidden rounded-[2rem] p-6 sm:p-9">
@@ -257,13 +260,18 @@ function PaginaInicial() {
               <div className="flex size-12 items-center justify-center rounded-2xl bg-primary/10 text-primary">
                 <ShieldCheck className="size-6" />
               </div>
-              <h3 className="mt-5 text-2xl font-semibold">Seu escritório, seu link.</h3>
+              <h3 className="mt-5 text-2xl font-semibold">Solicitação protegida e acompanhada.</h3>
               <p className="mt-3 max-w-lg leading-7 text-muted-foreground">
-                Cada solicitação é encaminhada ao escritório responsável. Se você é uma empresa,
-                peça o link de diagnóstico ao seu contador. Se atende empresas, acesse a plataforma
-                para configurar sua captação e acompanhar os leads.
+                As informações ficam no CRM do ÁgilConte, onde o responsável master distribui a
+                oportunidade ao escritório e profissional adequados. Se você atende empresas, acesse
+                a plataforma para acompanhar a captação.
               </p>
               <div className="mt-7 flex flex-wrap gap-3">
+                <Button asChild variant="assinatura" className="rounded-full px-5">
+                  <Link to="/diagnostico">
+                    Solicitar pré-diagnóstico <ArrowRight />
+                  </Link>
+                </Button>
                 <Button asChild variant="assinatura" className="rounded-full px-5">
                   <Link to="/login">
                     Acessar como escritório <ArrowRight />
@@ -295,8 +303,8 @@ function PaginaInicial() {
               <div>
                 <h3 className="font-medium">Acesso por escritório</h3>
                 <p className="mt-1 text-sm leading-6 text-muted-foreground">
-                  Leads e informações ficam disponíveis apenas para a equipe autorizada do
-                  escritório que recebeu a solicitação.
+                  Solicitações não atribuídas ficam restritas ao usuário master. Após a
+                  distribuição, o acesso é limitado ao escritório e às pessoas autorizadas.
                 </p>
               </div>
             </div>
@@ -310,6 +318,26 @@ function PaginaInicial() {
               </div>
             </div>
           </div>
+        </div>
+      </section>
+
+      <section id="download" className="scroll-mt-20 border-t">
+        <div className="mx-auto flex max-w-7xl flex-col gap-5 px-5 py-12 sm:flex-row sm:items-center sm:justify-between sm:px-8">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-sky">
+              ACESSO WEB E DESKTOP
+            </p>
+            <h2 className="mt-2 text-xl font-semibold">
+              Use o ÁgilConte no navegador ou no desktop.
+            </h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              O aplicativo desktop está em preparação e será disponibilizado nesta página após a
+              validação do instalador.
+            </p>
+          </div>
+          <Button asChild variant="outline" className="shrink-0 rounded-full">
+            <Link to="/download">Ver opções de download</Link>
+          </Button>
         </div>
       </section>
 

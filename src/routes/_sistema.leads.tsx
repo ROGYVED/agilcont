@@ -1,13 +1,25 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { queryOptions, useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Copy, ExternalLink, GripVertical, UsersRound } from "lucide-react";
+import { Copy, ExternalLink, GripVertical, MessageCircle, UsersRound } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { CabecalhoPagina, EstadoVazio } from "@/components/agil";
 import { usePapel, useSessao, qSessao } from "@/contexts/papel";
 import {
   atualizarEtapaLeadBanco,
+  enviarWhatsAppLead,
   listarLeadsBanco,
   type EtapaLead,
   type LeadCaptado,
@@ -61,12 +73,36 @@ function CRMLeads() {
   const atualizarEtapa = useMutation({
     mutationFn: ({ id, etapa }: { id: string; etapa: EtapaLead }) =>
       atualizarEtapaLeadBanco(escritorioId, id, etapa),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["leads", escritorioId] });
-      toast.success("Etapa do lead atualizada.");
+    onSuccess: async (_resultado, variaveis) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["leads", escritorioId] }),
+        ...(variaveis.etapa === "convertido"
+          ? [
+              queryClient.invalidateQueries({ queryKey: ["empresas", escritorioId] }),
+              queryClient.invalidateQueries({ queryKey: ["diagnosticos"] }),
+              queryClient.invalidateQueries({ queryKey: ["diagnosticos", "resumo"] }),
+              queryClient.invalidateQueries({ queryKey: ["painel"] }),
+            ]
+          : []),
+      ]);
+      toast.success(
+        variaveis.etapa === "convertido"
+          ? "Lead convertido; empresa e diagnóstico criados."
+          : "Etapa do lead atualizada.",
+      );
     },
     onError: (erro) => {
       toast.error(erro instanceof Error ? erro.message : "Não foi possível atualizar o lead.");
+    },
+  });
+  const enviarWhatsApp = useMutation({
+    mutationFn: enviarWhatsAppLead,
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["leads", escritorioId] });
+      toast.success("Mensagem enviada e registrada no histórico.");
+    },
+    onError: (erro) => {
+      toast.error(erro instanceof Error ? erro.message : "Não foi possível enviar a mensagem.");
     },
   });
   const linkPublico = `${window.location.origin}/landing/${sessao.atual.escritorio.slug_publico}`;
@@ -172,6 +208,13 @@ function CRMLeads() {
                         <CartaoLead
                           lead={lead}
                           podeEditar={permissoes.podeEditar}
+                          podeContatar={
+                            lead.consentimentoVersao === "captacao-v2-master-whatsapp" &&
+                            (permissoes.podeAprovar || lead.responsavelId === sessao.userId)
+                          }
+                          temSegundoFator={sessao.aal === "aal2"}
+                          enviandoWhatsApp={enviarWhatsApp.isPending}
+                          onEnviarWhatsApp={() => enviarWhatsApp.mutate(lead.id)}
                           arrastando={arrastando === lead.id}
                           onDragStart={() => setArrastando(lead.id)}
                           onDragEnd={() => setArrastando(null)}
@@ -199,6 +242,10 @@ function CRMLeads() {
 function CartaoLead({
   lead,
   podeEditar,
+  podeContatar,
+  temSegundoFator,
+  enviandoWhatsApp,
+  onEnviarWhatsApp,
   arrastando,
   onDragStart,
   onDragEnd,
@@ -207,6 +254,10 @@ function CartaoLead({
 }: {
   lead: LeadCaptado;
   podeEditar: boolean;
+  podeContatar: boolean;
+  temSegundoFator: boolean;
+  enviandoWhatsApp: boolean;
+  onEnviarWhatsApp: () => void;
   arrastando: boolean;
   onDragStart: () => void;
   onDragEnd: () => void;
@@ -258,6 +309,56 @@ function CartaoLead({
           </select>
         </label>
       )}
+      {lead.mensagemEnviada ? (
+        <p className="mt-3 rounded-lg bg-primary/10 px-3 py-2 text-xs font-medium text-primary">
+          Primeiro contato via WhatsApp enviado
+        </p>
+      ) : podeContatar ? (
+        <div className="mt-3">
+          <AlertDialog>
+            <AlertDialogTrigger asChild>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="w-full"
+                disabled={!temSegundoFator || enviandoWhatsApp}
+              >
+                <MessageCircle />
+                {enviandoWhatsApp ? "Enviando..." : "Enviar primeiro contato"}
+              </Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Enviar mensagem pelo WhatsApp?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  Uma mensagem inicial padrão será enviada para {lead.telefone} pela instância
+                  configurada da Uazapi. O consentimento para contato foi registrado. Este envio
+                  será auditado e não poderá ser repetido como primeiro contato.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                <AlertDialogAction
+                  disabled={!temSegundoFator || enviandoWhatsApp}
+                  onClick={onEnviarWhatsApp}
+                >
+                  Confirmar envio
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+          {!temSegundoFator && (
+            <p className="mt-1 text-[11px] text-muted-foreground">
+              Confirme o segundo fator para enviar mensagens.
+            </p>
+          )}
+        </div>
+      ) : lead.consentimentoVersao !== "captacao-v2-master-whatsapp" ? (
+        <p className="mt-3 rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground">
+          Contato por WhatsApp indisponível: este lead não possui o consentimento exigido.
+        </p>
+      ) : null}
     </article>
   );
 }

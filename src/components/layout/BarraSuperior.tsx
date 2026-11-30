@@ -1,5 +1,5 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Bell, LogOut, Search, UserRound, Building2 } from "lucide-react";
+import { Bell, LogOut, Search, UserRound, Building2, LayoutDashboard } from "lucide-react";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { SidebarTrigger } from "@/components/ui/sidebar";
@@ -24,6 +24,7 @@ import {
   listarEmpresasBanco,
   listarNotificacoesSync,
   sair,
+  limparEscritorioSessao,
   selecionarEscritorioSessao,
 } from "@/services";
 import { rotulosPapel, useSessao } from "@/contexts/papel";
@@ -189,6 +190,18 @@ export function BarraSuperior() {
             <p className="text-xs text-muted-foreground">{sessao.email}</p>
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
+          {sessao.administradorSistema && (
+            <DropdownMenuItem
+              onSelect={() => {
+                limparEscritorioSessao();
+                void queryClient.invalidateQueries({ queryKey: ["sessao"] });
+                navigate({ to: "/master" });
+              }}
+            >
+              <LayoutDashboard />
+              Painel global
+            </DropdownMenuItem>
+          )}
           {sessao.administradorSistema && sessao.vinculos.length > 1 && (
             <>
               <DropdownMenuSub>

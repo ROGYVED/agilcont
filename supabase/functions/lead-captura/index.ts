@@ -2,15 +2,15 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.119.2";
 import { corsHeaders } from "../_shared/cors.ts";
 import { consultarCNPJPublico, ErroConsultaCNPJ, validarCNPJ } from "../_shared/cnpj.ts";
 
-const versaoConsentimento = "captacao-v1";
+const versaoConsentimento = "captacao-v2-master-whatsapp";
 const regimes = ["simples", "presumido", "real", "mei", "nao_sei"] as const;
 type Regime = (typeof regimes)[number];
 type Corpo = Record<string, unknown>;
 
-const json = (body: Record<string, unknown>, status = 200) =>
+const json = (body: Record<string, unknown>, status = 200, headers: HeadersInit = {}) =>
   new Response(JSON.stringify(body), {
     status,
-    headers: { ...corsHeaders, "Content-Type": "application/json" },
+    headers: { ...corsHeaders, ...headers, "Content-Type": "application/json" },
   });
 
 const texto = (corpo: Corpo, campo: string) =>
@@ -21,6 +21,18 @@ const ehObjeto = (valor: unknown): valor is Corpo =>
 
 function validarPeriodo(valor: string) {
   return /^\d{4}-(0[1-9]|1[0-2])$/.test(valor);
+}
+
+function ipDeOrigem(req: Request) {
+  const confiavel = req.headers.get("cf-connecting-ip") || req.headers.get("x-real-ip");
+  if (confiavel?.trim()) return confiavel.trim();
+  return req.headers.get("x-forwarded-for")?.split(",").slice(-1)[0]?.trim() || "";
+}
+
+async function hashOrigem(ip: string, segredo: string) {
+  const bytes = new TextEncoder().encode(`${segredo}:${ip}`);
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 Deno.serve(async (req) => {
@@ -37,7 +49,6 @@ Deno.serve(async (req) => {
 
   const acao = texto(corpo, "acao");
   const slug = texto(corpo, "slug");
-  if (!/^[0-9a-f-]{36}$/i.test(slug)) return json({ error: "Link de diagnóstico inválido." }, 400);
 
   try {
     const url = Deno.env.get("SUPABASE_URL");
@@ -47,15 +58,16 @@ Deno.serve(async (req) => {
       auth: { autoRefreshToken: false, persistSession: false },
     });
 
-    const { data: escritorio, error: erroEscritorio } = await supabase
-      .from("escritorios")
-      .select("id, nome, cidade, uf")
-      .eq("slug_publico", slug)
-      .maybeSingle();
-    if (erroEscritorio) throw erroEscritorio;
-    if (!escritorio) return json({ error: "Este link de diagnóstico não está disponível." }, 404);
-
     if (acao === "escritorio") {
+      if (!/^[0-9a-f-]{36}$/i.test(slug))
+        return json({ error: "Link de diagnóstico inválido." }, 400);
+      const { data: escritorio, error: erroEscritorio } = await supabase
+        .from("escritorios")
+        .select("id, nome, cidade, uf")
+        .eq("slug_publico", slug)
+        .maybeSingle();
+      if (erroEscritorio) throw erroEscritorio;
+      if (!escritorio) return json({ error: "Este link de diagnóstico não está disponível." }, 404);
       return json({
         nomeEscritorio: escritorio.nome,
         cidade: escritorio.cidade,
@@ -63,6 +75,8 @@ Deno.serve(async (req) => {
       });
     }
     if (acao !== "capturar") return json({ error: "Ação não reconhecida." }, 400);
+    if (slug && !/^[0-9a-f-]{36}$/i.test(slug))
+      return json({ error: "Link de diagnóstico inválido." }, 400);
 
     const nomeContato = texto(corpo, "nomeContato");
     const email = texto(corpo, "email").toLowerCase();
@@ -89,10 +103,25 @@ Deno.serve(async (req) => {
       return json({ error: "Informe um período de apuração válido." }, 400);
     if (!regimes.includes(regimeAtual))
       return json({ error: "Selecione o regime tributário atual." }, 400);
-    if (corpo.consentiu !== true)
+    if (corpo.consentiuContato !== true)
       return json(
-        { error: "É necessário autorizar o uso dos dados para solicitar o pré-diagnóstico." },
+        { error: "É necessário autorizar o uso dos dados e o contato por WhatsApp." },
         400,
+      );
+
+    const ip = ipDeOrigem(req);
+    if (!ip) return json({ error: "Não foi possível validar a origem da solicitação." }, 503);
+    const ipHash = await hashOrigem(ip, chaveServico);
+    const { data: permitido, error: erroLimite } = await supabase.rpc(
+      "permitir_tentativa_captacao",
+      { p_ip_hash: ipHash },
+    );
+    if (erroLimite) throw erroLimite;
+    if (permitido !== true)
+      return json(
+        { error: "Muitas solicitações deste endereço. Aguarde 15 minutos e tente novamente." },
+        429,
+        { "Retry-After": "900" },
       );
 
     const consulta = await consultarCNPJPublico(cnpj);
@@ -105,7 +134,7 @@ Deno.serve(async (req) => {
       );
 
     const { error: erroCadastro } = await supabase.from("leads").insert({
-      escritorio_id: escritorio.id,
+      escritorio_id: null,
       nome_contato: nomeContato,
       email,
       telefone,

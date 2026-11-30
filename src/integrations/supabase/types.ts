@@ -817,8 +817,14 @@ export type Database = {
           consentimento_em: string;
           consentimento_versao: string;
           criado_em: string;
+          diagnostico_id: string | null;
+          distribuido_em: string | null;
+          distribuido_por: string | null;
           email: string;
           etapa: string;
+          empresa_id: string | null;
+          escritorio_id: string | null;
+          expira_em: string | null;
           faturamento_declarado: number;
           id: string;
           municipio: string | null;
@@ -829,10 +835,10 @@ export type Database = {
           periodo_fim: string;
           periodo_inicio: string;
           razao_social: string;
+          responsavel_id: string | null;
           regime_atual: Database["public"]["Enums"]["regime"];
           situacao: Database["public"]["Enums"]["situacao_cadastral"] | null;
           telefone: string;
-          escritorio_id: string;
           uf: string | null;
         };
         Insert: {
@@ -843,8 +849,14 @@ export type Database = {
           consentimento_em: string;
           consentimento_versao: string;
           criado_em?: string;
+          diagnostico_id?: string | null;
+          distribuido_em?: string | null;
+          distribuido_por?: string | null;
           email: string;
           etapa?: string;
+          empresa_id?: string | null;
+          escritorio_id?: string | null;
+          expira_em?: string | null;
           faturamento_declarado: number;
           id?: string;
           municipio?: string | null;
@@ -855,10 +867,10 @@ export type Database = {
           periodo_fim: string;
           periodo_inicio: string;
           razao_social: string;
+          responsavel_id?: string | null;
           regime_atual?: Database["public"]["Enums"]["regime"];
           situacao?: Database["public"]["Enums"]["situacao_cadastral"] | null;
           telefone: string;
-          escritorio_id: string;
           uf?: string | null;
         };
         Update: {
@@ -869,8 +881,14 @@ export type Database = {
           consentimento_em?: string;
           consentimento_versao?: string;
           criado_em?: string;
+          diagnostico_id?: string | null;
+          distribuido_em?: string | null;
+          distribuido_por?: string | null;
           email?: string;
           etapa?: string;
+          empresa_id?: string | null;
+          escritorio_id?: string | null;
+          expira_em?: string | null;
           faturamento_declarado?: number;
           id?: string;
           municipio?: string | null;
@@ -881,10 +899,10 @@ export type Database = {
           periodo_fim?: string;
           periodo_inicio?: string;
           razao_social?: string;
+          responsavel_id?: string | null;
           regime_atual?: Database["public"]["Enums"]["regime"];
           situacao?: Database["public"]["Enums"]["situacao_cadastral"] | null;
           telefone?: string;
-          escritorio_id?: string;
           uf?: string | null;
         };
         Relationships: [
@@ -893,6 +911,65 @@ export type Database = {
             columns: ["escritorio_id"];
             isOneToOne: false;
             referencedRelation: "escritorios";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "leads_diagnostico_id_fkey";
+            columns: ["diagnostico_id"];
+            isOneToOne: false;
+            referencedRelation: "diagnosticos";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "leads_empresa_id_fkey";
+            columns: ["empresa_id"];
+            isOneToOne: false;
+            referencedRelation: "empresas";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      leads_eventos: {
+        Row: {
+          criado_em: string;
+          detalhes: Json;
+          escritorio_id: string | null;
+          id: string;
+          lead_id: string;
+          tipo: string;
+          usuario_id: string | null;
+        };
+        Insert: {
+          criado_em?: string;
+          detalhes?: Json;
+          escritorio_id?: string | null;
+          id?: string;
+          lead_id: string;
+          tipo: string;
+          usuario_id?: string | null;
+        };
+        Update: {
+          criado_em?: string;
+          detalhes?: Json;
+          escritorio_id?: string | null;
+          id?: string;
+          lead_id?: string;
+          tipo?: string;
+          usuario_id?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "leads_eventos_escritorio_id_fkey";
+            columns: ["escritorio_id"];
+            isOneToOne: false;
+            referencedRelation: "escritorios";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "leads_eventos_lead_id_fkey";
+            columns: ["lead_id"];
+            isOneToOne: false;
+            referencedRelation: "leads";
             referencedColumns: ["id"];
           },
         ];
@@ -920,6 +997,10 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      atribuir_lead_global: {
+        Args: { p_escritorio_id: string; p_lead_id: string; p_responsavel_id: string };
+        Returns: undefined;
+      };
       aceitar_convite: { Args: { p_token: string }; Returns: string };
       auditoria_hash: {
         Args: {
@@ -953,6 +1034,11 @@ export type Database = {
         };
         Returns: string;
       };
+      converter_lead: { Args: { p_lead_id: string }; Returns: Json };
+      expurgar_leads_expirados: { Args: never; Returns: number };
+      permitir_tentativa_captacao: { Args: { p_ip_hash: string }; Returns: boolean };
+      preparar_envio_whatsapp_lead: { Args: { p_lead_id: string }; Returns: Json };
+      resumo_master_global: { Args: never; Returns: Json };
       bootstrap_admin_sistema: { Args: { p_user_id: string }; Returns: undefined };
       admin_sistema_pode_operar: { Args: never; Returns: boolean };
       eh_admin_sistema: { Args: never; Returns: boolean };

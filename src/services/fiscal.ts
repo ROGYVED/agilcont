@@ -127,28 +127,28 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const situacoesCadastrais: SituacaoCadastral[] = ["ativa", "inapta", "baixada", "suspensa", "nula"];
 
 function isResultadoConsultaCNPJ(value: unknown): value is ResultadoConsultaCNPJ {
-  if (!isRecord(value) || typeof value.encontrada !== "boolean") return false;
-  if (typeof value.fonte !== "string" || typeof value.consultadoEm !== "string") return false;
-  if (!value.encontrada) return true;
-  if (!isRecord(value.empresa)) return false;
+  if (!isRecord(value) || typeof value["encontrada"] !== "boolean") return false;
+  if (typeof value["fonte"] !== "string" || typeof value["consultadoEm"] !== "string") return false;
+  if (!value["encontrada"]) return true;
+  if (!isRecord(value["empresa"])) return false;
 
-  const empresa = value.empresa;
+  const empresa = value["empresa"];
   return (
-    typeof empresa.cnpj === "string" &&
-    typeof empresa.razaoSocial === "string" &&
-    typeof empresa.nomeFantasia === "string" &&
-    (empresa.situacao === "" ||
-      (typeof empresa.situacao === "string" &&
-        situacoesCadastrais.includes(empresa.situacao as SituacaoCadastral))) &&
-    typeof empresa.cnaePrincipal === "string" &&
-    Array.isArray(empresa.cnaesSecundarios) &&
-    empresa.cnaesSecundarios.every((cnae) => typeof cnae === "string") &&
-    typeof empresa.naturezaJuridica === "string" &&
-    typeof empresa.municipio === "string" &&
-    typeof empresa.uf === "string" &&
-    typeof empresa.optanteSimples === "boolean" &&
-    typeof empresa.optanteMei === "boolean" &&
-    typeof empresa.abertura === "string"
+    typeof empresa["cnpj"] === "string" &&
+    typeof empresa["razaoSocial"] === "string" &&
+    typeof empresa["nomeFantasia"] === "string" &&
+    (empresa["situacao"] === "" ||
+      (typeof empresa["situacao"] === "string" &&
+        situacoesCadastrais.includes(empresa["situacao"] as SituacaoCadastral))) &&
+    typeof empresa["cnaePrincipal"] === "string" &&
+    Array.isArray(empresa["cnaesSecundarios"]) &&
+    empresa["cnaesSecundarios"].every((cnae) => typeof cnae === "string") &&
+    typeof empresa["naturezaJuridica"] === "string" &&
+    typeof empresa["municipio"] === "string" &&
+    typeof empresa["uf"] === "string" &&
+    typeof empresa["optanteSimples"] === "boolean" &&
+    typeof empresa["optanteMei"] === "boolean" &&
+    typeof empresa["abertura"] === "string"
   );
 }
 
@@ -161,7 +161,8 @@ export async function consultarCNPJPublico(cnpj: string): Promise<ResultadoConsu
   if (error) {
     if (error.context instanceof Response) {
       const resposta: unknown = await error.context.clone().json();
-      if (isRecord(resposta) && typeof resposta.error === "string") throw new Error(resposta.error);
+      if (isRecord(resposta) && typeof resposta["error"] === "string")
+        throw new Error(resposta["error"]);
     }
     throw error;
   }
@@ -266,25 +267,33 @@ export async function calcularDiagnosticoBanco(
   const valores = Object.fromEntries(dadosLinhas.map((d) => [d.campo, d.valor]));
   const entrada: DadosMotor = {
     faturamento12m: Number(valores["faturamento12m"] ?? 0),
-    faturamentoNaoDeclarado:
-      valores["faturamentoNaoDeclarado"] === undefined
-        ? undefined
-        : Number(valores["faturamentoNaoDeclarado"]),
-    folha12m: valores["folha12m"] === undefined ? undefined : Number(valores["folha12m"]),
-    despesasOperacionais:
-      valores["despesasOperacionais"] === undefined
-        ? undefined
-        : Number(valores["despesasOperacionais"]),
-    receitaRevendaPercentual:
-      valores["receitaRevendaPercentual"] === undefined
-        ? undefined
-        : Number(valores["receitaRevendaPercentual"]),
-    anexo: valores["anexo"] as DadosMotor["anexo"],
-    atividade: valores["atividade"] as DadosMotor["atividade"],
-    situacaoCadastral: valores["situacaoCadastral"] as DadosMotor["situacaoCadastral"],
-    optanteSimples:
-      valores["optanteSimples"] === undefined ? undefined : Boolean(valores["optanteSimples"]),
     periodoApuracao: String(valores["periodoApuracao"] ?? ""),
+    ...(valores["faturamentoNaoDeclarado"] === undefined
+      ? {}
+      : { faturamentoNaoDeclarado: Number(valores["faturamentoNaoDeclarado"]) }),
+    ...(valores["folha12m"] === undefined ? {} : { folha12m: Number(valores["folha12m"]) }),
+    ...(valores["despesasOperacionais"] === undefined
+      ? {}
+      : { despesasOperacionais: Number(valores["despesasOperacionais"]) }),
+    ...(valores["receitaRevendaPercentual"] === undefined
+      ? {}
+      : { receitaRevendaPercentual: Number(valores["receitaRevendaPercentual"]) }),
+    ...(valores["anexo"] === undefined
+      ? {}
+      : { anexo: valores["anexo"] as NonNullable<DadosMotor["anexo"]> }),
+    ...(valores["atividade"] === undefined
+      ? {}
+      : { atividade: valores["atividade"] as NonNullable<DadosMotor["atividade"]> }),
+    ...(valores["situacaoCadastral"] === undefined
+      ? {}
+      : {
+          situacaoCadastral: valores["situacaoCadastral"] as NonNullable<
+            DadosMotor["situacaoCadastral"]
+          >,
+        }),
+    ...(valores["optanteSimples"] === undefined
+      ? {}
+      : { optanteSimples: Boolean(valores["optanteSimples"]) }),
   };
 
   const regrasLinhas = erro(
@@ -300,7 +309,7 @@ export async function calcularDiagnosticoBanco(
         formula: r.nome,
         parametros: r.parametros as Record<string, number | string | boolean>,
         vigenteDe: r.vigente_de,
-        vigenteAte: r.vigente_ate ?? undefined,
+        ...(r.vigente_ate === null ? {} : { vigenteAte: r.vigente_ate }),
         versao: 1,
       },
     ]),
@@ -350,7 +359,6 @@ export async function calcularDiagnosticoBanco(
     p_escritorio: escritorioId,
     p_tipo: "calculo",
     p_evento: "diagnostico.calculado",
-    p_empresa: null,
   });
   return resultado;
 }
