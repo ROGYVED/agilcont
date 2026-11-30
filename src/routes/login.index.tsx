@@ -45,9 +45,19 @@ function Login() {
       setErro("E-mail ou senha inválidos.");
       return;
     }
-    const sessao = await seguir(voltar);
-    if (sessao?.atual)
-      void registrarEvento(sessao.atual.escritorioId, "login", "login").catch(() => {});
+    try {
+      const sessao = await seguir(voltar);
+      if (sessao?.atual)
+        void registrarEvento(sessao.atual.escritorioId, "login", "login").catch(() => {});
+    } catch (erroAcesso) {
+      console.error(
+        "A autenticação foi concluída, mas não foi possível carregar a sessão.",
+        erroAcesso,
+      );
+      setErro(
+        "Sua autenticação foi aceita, mas não foi possível carregar sua sessão. A configuração do sistema pode estar pendente.",
+      );
+    }
   };
   return (
     <LayoutAcesso>
