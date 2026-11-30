@@ -1,6 +1,8 @@
 -- ÁgilConte — links públicos de captação e CRM de leads por escritório.
 -- Execute depois de banco/06_master_global.sql.
 
+begin;
+
 alter table public.escritorios
   add column slug_publico uuid not null default gen_random_uuid();
 
@@ -54,3 +56,5 @@ create policy leads_editar on public.leads for update to authenticated
 
 grant select, insert, update on public.leads to authenticated;
 grant all on public.leads to service_role;
+
+commit;
