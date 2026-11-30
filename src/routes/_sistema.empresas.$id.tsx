@@ -16,14 +16,12 @@ import {
   StatusDiagnostico,
   EsqueletoLista,
   AvisoPendente,
-  FaixaDemonstracao,
 } from "@/components/agil";
 import {
   obterEmpresaBanco,
-  listarDiagnosticosDaEmpresa,
+  listarDiagnosticosBanco,
   listarMembros,
   listarAuditoria,
-  destinoDiagnostico,
 } from "@/services";
 import type { EmpresaBanco } from "@/services";
 import type { Origem } from "@/mocks/tipos";
@@ -34,10 +32,10 @@ import { meta } from "@/lib/meta";
 
 const qEmpresa = (id: string) =>
   queryOptions({ queryKey: ["empresa", id], queryFn: () => obterEmpresaBanco(id) });
-const qDiags = (id: string) =>
+const qDiags = (escritorioId: string, empresaId: string) =>
   queryOptions({
-    queryKey: ["empresa", id, "diagnosticos"],
-    queryFn: () => listarDiagnosticosDaEmpresa(id),
+    queryKey: ["empresa", empresaId, "diagnosticos", escritorioId],
+    queryFn: () => listarDiagnosticosBanco(escritorioId, empresaId),
   });
 const qMembros = (escritorioId: string) =>
   queryOptions({ queryKey: ["membros", escritorioId], queryFn: () => listarMembros(escritorioId) });
@@ -47,9 +45,11 @@ export const Route = createFileRoute("/_sistema/empresas/$id")({
     const sessao = await context.queryClient.ensureQueryData(qSessao);
     const [empresa] = await Promise.all([
       context.queryClient.ensureQueryData(qEmpresa(params.id)),
-      context.queryClient.ensureQueryData(qDiags(params.id)),
       sessao?.atual
-        ? context.queryClient.ensureQueryData(qMembros(sessao.atual.escritorioId))
+        ? Promise.all([
+            context.queryClient.ensureQueryData(qDiags(sessao.atual.escritorioId, params.id)),
+            context.queryClient.ensureQueryData(qMembros(sessao.atual.escritorioId)),
+          ])
         : null,
     ]);
     if (!empresa) throw notFound();
@@ -149,7 +149,7 @@ function PaginaEmpresa() {
   const { atual } = useSessao();
   const { permissoes } = usePapel();
   const { data: empresa } = useSuspenseQuery(qEmpresa(id));
-  const { data: diags } = useSuspenseQuery(qDiags(id));
+  const { data: diags } = useSuspenseQuery(qDiags(atual.escritorioId, id));
   const { data: membros } = useSuspenseQuery(qMembros(atual.escritorioId));
   if (!empresa) return null;
 
@@ -307,7 +307,6 @@ function PaginaEmpresa() {
         </TabsContent>
 
         <TabsContent value="diag">
-          <FaixaDemonstracao />
           {ordenados.length === 0 ? (
             <EstadoVazio
               icone="calculadora"
@@ -329,31 +328,20 @@ function PaginaEmpresa() {
                 <li key={d.id} className="rounded-2xl border bg-card p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <span className="font-medium">Diagnóstico · v{d.versao}</span>
+                      <span className="font-medium">Diagnóstico · v{d.versaoAtual}</span>
                       <StatusDiagnostico status={d.status} />
                     </div>
                     <Link
-                      to={
-                        destinoDiagnostico(d) === "coleta"
-                          ? "/diagnosticos/$id/coleta"
-                          : "/diagnosticos/$id/comparacao"
-                      }
+                      to="/diagnosticos/$id/coleta"
                       params={{ id: d.id }}
                       className="inline-flex items-center gap-1 text-sm font-medium text-secondary hover:underline"
                     >
                       Abrir <ArrowRight className="size-4" />
                     </Link>
                   </div>
-                  <ul className="mt-2 space-y-0.5 text-xs text-muted-foreground">
-                    {[...d.versoes].reverse().map((v) => (
-                      <li key={v.versao}>
-                        <span className="tabular">
-                          v{v.versao} · {formatarDataHora(v.data)}
-                        </span>{" "}
-                        · {v.mudanca}
-                      </li>
-                    ))}
-                  </ul>
+                  <p className="mt-2 text-xs text-muted-foreground">
+                    Atualizado em {formatarDataHora(d.atualizadoEm)}
+                  </p>
                 </li>
               ))}
             </ul>

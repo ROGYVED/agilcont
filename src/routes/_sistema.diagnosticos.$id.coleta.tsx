@@ -29,18 +29,46 @@ import {
   PendenciaItem,
   StatusDiagnostico,
 } from "@/components/agil";
-import { obterDiagnostico, obterEmpresaSync, obterUsuarioSync } from "@/services";
-import type { Diagnostico, Pendencia } from "@/services";
-import { usePapel } from "@/contexts/papel";
+import {
+  listarDadosDiagnostico,
+  obterDiagnostico,
+  obterDiagnosticoBanco,
+  obterEmpresaBanco,
+  obterEmpresaSync,
+  obterUsuarioSync,
+} from "@/services";
+import type { Diagnostico, DiagnosticoFiscal, EmpresaBanco, Pendencia } from "@/services";
+import { qSessao, usePapel, useSessao } from "@/contexts/papel";
 import { meta } from "@/lib/meta";
 import { cn } from "@/lib/utils";
+import type { Json } from "@/integrations/supabase/types";
 
-const qDiag = (id: string) =>
-  queryOptions({ queryKey: ["diagnostico", id], queryFn: () => obterDiagnostico(id) });
+const qDiag = (escritorioId: string, id: string) =>
+  queryOptions({
+    queryKey: ["diagnostico-coleta", escritorioId, id],
+    queryFn: async () => {
+      const diagnostico = await obterDiagnosticoBanco(escritorioId, id);
+      if (diagnostico) {
+        const [empresa, dados] = await Promise.all([
+          obterEmpresaBanco(diagnostico.empresaId),
+          listarDadosDiagnostico(escritorioId, id),
+        ]);
+        if (!empresa) throw new Error("A empresa deste diagnóstico não foi encontrada.");
+        return { origem: "banco" as const, diagnostico, empresa, dados };
+      }
+
+      const demonstracao = await obterDiagnostico(id);
+      return demonstracao ? { origem: "demonstracao" as const, diagnostico: demonstracao } : null;
+    },
+  });
 
 export const Route = createFileRoute("/_sistema/diagnosticos/$id/coleta")({
   loader: async ({ context, params }) => {
-    const d = await context.queryClient.ensureQueryData(qDiag(params.id));
+    const sessao = await context.queryClient.ensureQueryData(qSessao);
+    if (!sessao?.atual) throw notFound();
+    const d = await context.queryClient.ensureQueryData(
+      qDiag(sessao.atual.escritorioId, params.id),
+    );
     if (!d) throw notFound();
   },
   head: () => meta("Coleta de dados", "Dados confirmados e pendentes do diagnóstico."),
@@ -73,9 +101,99 @@ const regimes = [
 
 function Pagina() {
   const { id } = Route.useParams();
-  const { data } = useSuspenseQuery(qDiag(id));
+  const { atual } = useSessao();
+  const { data } = useSuspenseQuery(qDiag(atual.escritorioId, id));
   if (!data) return null;
-  return <Coleta d={data} />;
+  if (data.origem === "banco")
+    return <ColetaBanco diagnostico={data.diagnostico} empresa={data.empresa} dados={data.dados} />;
+  return <Coleta d={data.diagnostico} />;
+}
+
+const rotulosDados: Record<string, string> = {
+  faturamento12m: "Faturamento declarado (12 meses)",
+  periodoApuracao: "Período de apuração",
+  faturamentoNaoDeclarado: "Faturamento não declarado",
+};
+
+const rotulosOrigem: Record<string, string> = {
+  base_cnpj: "Base CNPJ",
+  usuario: "Informado pelo usuário",
+  documento: "Documento",
+  ia: "Assistente",
+};
+
+function valorDado(campo: string, valor: Json) {
+  if (typeof valor === "number" && campo.toLowerCase().includes("faturamento"))
+    return new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(valor);
+  if (typeof valor === "string" || typeof valor === "number" || typeof valor === "boolean")
+    return String(valor);
+  return JSON.stringify(valor);
+}
+
+function ColetaBanco({
+  diagnostico,
+  empresa,
+  dados,
+}: {
+  diagnostico: DiagnosticoFiscal;
+  empresa: EmpresaBanco;
+  dados: Awaited<ReturnType<typeof listarDadosDiagnostico>>;
+}) {
+  return (
+    <div className="space-y-6">
+      <div>
+        <p className="text-sm text-muted-foreground">
+          {empresa.razaoSocial} · versão {diagnostico.versaoAtual}
+        </p>
+        <h1 className="text-2xl font-semibold sm:text-3xl">Coleta de dados</h1>
+        <div className="mt-2">
+          <StatusDiagnostico status={diagnostico.status} />
+        </div>
+      </div>
+
+      <CartaoVidro className="space-y-4">
+        <div>
+          <h2 className="text-lg font-semibold">Dados registrados</h2>
+          <p className="text-sm text-muted-foreground">
+            Estes dados iniciais foram salvos no banco e podem ser conferidos abaixo.
+          </p>
+        </div>
+        {dados.length === 0 ? (
+          <EstadoVazio icone="pasta" titulo="Nenhum dado registrado nesta versão" />
+        ) : (
+          <ul className="divide-y">
+            {dados.map((dado) => (
+              <li key={dado.id} className="py-3">
+                <p className="text-sm text-muted-foreground">
+                  {rotulosDados[dado.campo] ?? dado.campo}
+                </p>
+                <p className="font-medium tabular">{valorDado(dado.campo, dado.valor)}</p>
+                {dado.periodo && (
+                  <p className="text-xs text-muted-foreground">Período: {dado.periodo}</p>
+                )}
+                <p className="text-xs text-muted-foreground">
+                  Origem: {rotulosOrigem[dado.origem] ?? dado.origem}
+                </p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </CartaoVidro>
+
+      <CartaoVidro className="space-y-2">
+        <h2 className="font-semibold">Próximas etapas</h2>
+        <p className="text-sm text-muted-foreground">
+          A coleta complementar, o cálculo tributário e a comparação ainda são demonstrativos e não
+          estão habilitados para este diagnóstico.
+        </p>
+        <Button asChild variant="outline" className="mt-2">
+          <Link to="/empresas/$id" params={{ id: empresa.id }}>
+            Voltar à empresa
+          </Link>
+        </Button>
+      </CartaoVidro>
+    </div>
+  );
 }
 
 function Coleta({ d }: { d: Diagnostico }) {

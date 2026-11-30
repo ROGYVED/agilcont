@@ -30,14 +30,14 @@ export interface DiagnosticoFiscal {
   atualizadoEm: string;
 }
 
-export async function listarDiagnosticosBanco(escritorioId: string) {
-  const r = erro(
-    await supabase
-      .from("diagnosticos")
-      .select("*")
-      .eq("escritorio_id", escritorioId)
-      .order("atualizado_em", { ascending: false }),
-  );
+export async function listarDiagnosticosBanco(escritorioId: string, empresaId?: string) {
+  let consulta = supabase
+    .from("diagnosticos")
+    .select("*")
+    .eq("escritorio_id", escritorioId)
+    .order("atualizado_em", { ascending: false });
+  if (empresaId) consulta = consulta.eq("empresa_id", empresaId);
+  const r = erro(await consulta);
   return r.map((d) => ({
     id: d.id,
     escritorioId: d.escritorio_id,

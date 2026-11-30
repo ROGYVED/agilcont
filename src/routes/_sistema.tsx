@@ -19,7 +19,12 @@ export const Route = createFileRoute("/_sistema")({
 
 /** Áreas que ainda usam dados de demonstração (diagnósticos, regras, relatório, assistente). */
 const emDemonstracao = (caminho: string) =>
-  caminho.startsWith("/diagnosticos") || caminho.startsWith("/regras");
+  (caminho.startsWith("/diagnosticos") &&
+    caminho !== "/diagnosticos/novo" &&
+    !/^\/diagnosticos\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/coleta$/i.test(
+      caminho,
+    )) ||
+  caminho.startsWith("/regras");
 
 function LayoutSistema() {
   const caminho = useRouterState({ select: (r) => r.location.pathname });
