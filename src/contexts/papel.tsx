@@ -18,6 +18,7 @@ export function permissoesDe(papel: Papel) {
     verRegularizacao: responsavel,
     verAuditoria: responsavel,
     podeEditar: papel !== "leitura",
+    podeExcluirEmpresa: papel === "administrador",
     gerenciarMembros: papel === "administrador",
   };
 }

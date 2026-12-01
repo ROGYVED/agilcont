@@ -1,9 +1,20 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
+import { queryOptions, useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
-import { Plus, Search } from "lucide-react";
+import { Plus, Search, Trash2 } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import {
   Table,
   TableBody,
@@ -24,9 +35,10 @@ import {
   TODOS,
   rotulosRegime,
 } from "@/components/agil";
-import { listarEmpresasBanco, listarMembros } from "@/services";
+import { excluirEmpresaBanco, listarEmpresasBanco, listarMembros } from "@/services";
 import { qSessao, usePapel, useSessao } from "@/contexts/papel";
 import { apenasDigitos } from "@/lib/formatos";
+import { mensagemErro } from "@/lib/acesso";
 import { meta } from "@/lib/meta";
 
 const qEmpresas = (esc: string) =>
@@ -69,10 +81,32 @@ function Empresas() {
   const nomeResp = (id: string) => membros.find((m) => m.userId === id)?.nome ?? "—";
   const { permissoes } = usePapel();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [busca, setBusca] = useState("");
   const [regime, setRegime] = useState(TODOS);
   const [situacao, setSituacao] = useState(TODOS);
   const [resp, setResp] = useState(TODOS);
+  const [empresaParaExcluir, setEmpresaParaExcluir] = useState<{
+    id: string;
+    razaoSocial: string;
+  } | null>(null);
+  const exclusao = useMutation({
+    mutationFn: (id: string) => excluirEmpresaBanco(atual.escritorioId, id),
+    onSuccess: async (_resultado, id) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["empresas", atual.escritorioId] }),
+        queryClient.invalidateQueries({ queryKey: ["empresa", id] }),
+        queryClient.invalidateQueries({ queryKey: ["diagnosticos"] }),
+        queryClient.invalidateQueries({ queryKey: ["diagnosticos", "resumo"] }),
+        queryClient.invalidateQueries({ queryKey: ["painel"] }),
+      ]);
+      setEmpresaParaExcluir(null);
+      toast.success("Empresa e dados vinculados excluídos.");
+    },
+    onError: (erro) => {
+      toast.error(mensagemErro(erro, "Não foi possível excluir a empresa."));
+    },
+  });
 
   const filtradas = useMemo(() => {
     const t = busca.trim().toLowerCase();
@@ -187,6 +221,9 @@ function Empresas() {
                   <TableHead>Situação</TableHead>
                   <TableHead>Último diagnóstico</TableHead>
                   <TableHead>Responsável</TableHead>
+                  {permissoes.podeExcluirEmpresa && (
+                    <TableHead className="w-16 text-right">Ações</TableHead>
+                  )}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -215,6 +252,24 @@ function Empresas() {
                       <span className="text-sm text-muted-foreground">Nenhum</span>
                     </TableCell>
                     <TableCell className="text-sm">{nomeResp(e.responsavelId)}</TableCell>
+                    {permissoes.podeExcluirEmpresa && (
+                      <TableCell className="text-right">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`Excluir ${e.razaoSocial}`}
+                          title="Excluir empresa"
+                          disabled={exclusao.isPending}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            setEmpresaParaExcluir({ id: e.id, razaoSocial: e.razaoSocial });
+                          }}
+                        >
+                          <Trash2 className="size-4 text-destructive" />
+                        </Button>
+                      </TableCell>
+                    )}
                   </TableRow>
                 ))}
               </TableBody>
@@ -222,11 +277,11 @@ function Empresas() {
           </div>
           <ul className="space-y-3 md:hidden">
             {filtradas.map((e) => (
-              <li key={e.id}>
+              <li key={e.id} className="flex items-start gap-2 rounded-2xl border bg-card p-4">
                 <Link
                   to="/empresas/$id"
                   params={{ id: e.id }}
-                  className="block rounded-2xl border bg-card p-4 active:bg-accent"
+                  className="min-w-0 flex-1 active:bg-accent"
                 >
                   <p className="font-medium">{e.razaoSocial}</p>
                   <CNPJ valor={e.cnpj} className="text-sm text-muted-foreground" />
@@ -238,11 +293,53 @@ function Empresas() {
                     Responsável: {nomeResp(e.responsavelId)}
                   </p>
                 </Link>
+                {permissoes.podeExcluirEmpresa && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    aria-label={`Excluir ${e.razaoSocial}`}
+                    title="Excluir empresa"
+                    disabled={exclusao.isPending}
+                    onClick={() => setEmpresaParaExcluir({ id: e.id, razaoSocial: e.razaoSocial })}
+                  >
+                    <Trash2 className="size-4 text-destructive" />
+                  </Button>
+                )}
               </li>
             ))}
           </ul>
         </>
       )}
+      <AlertDialog
+        open={empresaParaExcluir !== null}
+        onOpenChange={(aberto) => {
+          if (!aberto && !exclusao.isPending) setEmpresaParaExcluir(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Excluir {empresaParaExcluir?.razaoSocial}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Esta ação é permanente e também excluirá os diagnósticos e demais dados vinculados a
+              esta empresa.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={exclusao.isPending}>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={exclusao.isPending}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={(event) => {
+                event.preventDefault();
+                if (empresaParaExcluir) exclusao.mutate(empresaParaExcluir.id);
+              }}
+            >
+              {exclusao.isPending ? "Excluindo..." : "Excluir empresa"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

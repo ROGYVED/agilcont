@@ -404,6 +404,18 @@ export async function obterEmpresaBanco(id: string) {
   );
   return r ? deEmpresa(r as LinhaEmpresa) : null;
 }
+export async function excluirEmpresaBanco(escritorioId: string, id: string) {
+  const empresa = talvez(
+    await supabase
+      .from("empresas")
+      .delete()
+      .eq("id", id)
+      .eq("escritorio_id", escritorioId)
+      .select("id")
+      .maybeSingle(),
+  );
+  if (!empresa) throw new Error("Empresa não encontrada ou sem permissão para excluí-la.");
+}
 export interface NovaEmpresa {
   cnpj: string;
   razaoSocial: string;
