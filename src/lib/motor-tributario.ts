@@ -18,7 +18,7 @@ export interface DadosMotor {
 
 export interface RegraAprovada {
   formula: string;
-  parametros: Record<string, number | string | boolean>;
+  parametros: Record<string, unknown>;
   vigenteDe: string;
   vigenteAte?: string;
   versao: number;
@@ -84,6 +84,7 @@ export function calcularTributacao(
   const resultados: ResultadoMotorRegime[] = [];
   const rs = regra(regras, "simples.efetiva", dados.periodoApuracao);
   const simplesFaltando: string[] = [];
+  if (!dados.situacaoCadastral) simplesFaltando.push("Situação cadastral não confirmada.");
   if (dados.situacaoCadastral && dados.situacaoCadastral !== "ativa")
     simplesFaltando.push("Situação cadastral não permite conclusão do enquadramento.");
   if (!dados.anexo) simplesFaltando.push("Anexo de atividade tributária.");
@@ -92,124 +93,44 @@ export function calcularTributacao(
   if (dados.optanteSimples === undefined)
     simplesFaltando.push("Confirmação de opção pelo Simples Nacional.");
   if (!rs) simplesFaltando.push("Regra aprovada de alíquota efetiva vigente.");
-
-  let simplesAnual: number | undefined;
-  if (!simplesFaltando.length && rs) {
-    const faixa = String(rs.parametros["faixa"] ?? "1");
-    const tabelas: Record<string, { limite: number; aliquota: number; parcela: number }[]> = {
-      "1": [{ limite: 4_800_000, aliquota: 0.08, parcela: 0 }],
-      "3": [{ limite: 4_800_000, aliquota: 0.06, parcela: 0 }],
-    };
-    const faixas = tabelas[faixa] ?? tabelas["1"]!;
-    const faixaUsada = faixas.find((f) => dados.faturamento12m <= f.limite) ?? faixas.at(-1)!;
-    const efetiva = Math.max(
-      0,
-      (dados.faturamento12m * faixaUsada.aliquota - faixaUsada.parcela) / dados.faturamento12m,
-    );
-    simplesAnual = arredondar(dados.faturamento12m * efetiva);
-  }
-  const simplesMensais = simplesAnual ? arredondar(simplesAnual / 12) : undefined;
-  const simplesAliquota =
-    simplesAnual && dados.faturamento12m
-      ? arredondar((simplesAnual / dados.faturamento12m) * 100)
-      : undefined;
+  simplesFaltando.push("Modelo completo do Simples Nacional ainda não disponível para cálculo.");
   resultados.push({
     regime: "simples",
     resultado: simplesFaltando.length ? "B" : "A",
-    ...(simplesMensais === undefined ? {} : { tributosMensais: simplesMensais }),
-    ...(simplesAnual === undefined ? {} : { tributosAnuais: simplesAnual }),
-    ...(simplesAliquota === undefined ? {} : { aliquotaEfetiva: simplesAliquota }),
     faltando: simplesFaltando,
-    riscos: simplesFaltando.length ? ["Dados essenciais pendentes"] : [],
-    memoria: simplesAnual
-      ? [
-          {
-            etapa: "Alíquota efetiva",
-            descricao: "Cálculo estimado com base na regra aprovada fornecida ao motor.",
-            regra: `simples.efetiva@${rs?.versao ?? 0}`,
-            referencia: "LC 123/2006",
-          },
-        ]
-      : [],
+    riscos: ["Modelo fiscal incompleto; revisão profissional necessária"],
+    memoria: [],
   });
 
   const rlp = regra(regras, "presumido.irpj_csll", dados.periodoApuracao);
   const lpFaltando: string[] = [];
+  if (!dados.situacaoCadastral) lpFaltando.push("Situação cadastral não confirmada.");
   if (!dados.atividade) lpFaltando.push("Tipo de atividade para presunções.");
   if (!rlp) lpFaltando.push("Regra aprovada de presunção vigente.");
-  let lpAnual: number | undefined;
-  if (!lpFaltando.length && rlp) {
-    const isComercio = dados.atividade === "comercio" || dados.atividade === "industria";
-    const presuncaoIRPJ = Number(
-      rlp.parametros[isComercio ? "irpj_comercio" : "irpj_servicos"] ?? (isComercio ? 0.08 : 0.32),
-    );
-    const presuncaoCSLL = Number(
-      rlp.parametros[isComercio ? "csll_comercio" : "csll_servicos"] ?? (isComercio ? 0.12 : 0.32),
-    );
-    const irpj = dados.faturamento12m * presuncaoIRPJ * 0.15;
-    const csll = dados.faturamento12m * presuncaoCSLL * 0.09;
-    lpAnual = arredondar(irpj + csll);
-  }
-  const lpMensais = lpAnual ? arredondar(lpAnual / 12) : undefined;
-  const lpAliquota =
-    lpAnual && dados.faturamento12m
-      ? arredondar((lpAnual / dados.faturamento12m) * 100)
-      : undefined;
+  lpFaltando.push("Modelo completo do Lucro Presumido ainda não disponível para cálculo.");
   resultados.push({
     regime: "presumido",
     resultado: lpFaltando.length ? "B" : "A",
-    ...(lpMensais === undefined ? {} : { tributosMensais: lpMensais }),
-    ...(lpAnual === undefined ? {} : { tributosAnuais: lpAnual }),
-    ...(lpAliquota === undefined ? {} : { aliquotaEfetiva: lpAliquota }),
     faltando: lpFaltando,
-    riscos: lpFaltando.length ? ["Dados essenciais pendentes"] : [],
-    memoria: lpAnual
-      ? [
-          {
-            etapa: "Presunções",
-            descricao: "IRPJ e CSLL estimados pelas presunções da regra aprovada.",
-            regra: `presumido.irpj_csll@${rlp?.versao ?? 0}`,
-            referencia: "Regras aprovadas vigentes",
-          },
-        ]
-      : [],
+    riscos: ["Modelo fiscal incompleto; revisão profissional necessária"],
+    memoria: [],
   });
 
   const lrFaltando: string[] = [];
+  if (!dados.situacaoCadastral) lrFaltando.push("Situação cadastral não confirmada.");
   if (dados.despesasOperacionais === undefined)
     lrFaltando.push("Despesas operacionais dedutíveis.");
   if (dados.receitaRevendaPercentual === undefined)
     lrFaltando.push("Composição das receitas sujeitas a PIS/Cofins.");
   if (dados.situacaoCadastral && dados.situacaoCadastral !== "ativa")
     lrFaltando.push("Situação cadastral incompatível com conclusão.");
-  let lrAnual: number | undefined;
-  if (!lrFaltando.length) {
-    const lucro = Math.max(0, dados.faturamento12m - (dados.despesasOperacionais ?? 0));
-    lrAnual = arredondar(lucro * 0.24);
-  }
-  const lrMensais = lrAnual ? arredondar(lrAnual / 12) : undefined;
-  const lrAliquota =
-    lrAnual && dados.faturamento12m
-      ? arredondar((lrAnual / dados.faturamento12m) * 100)
-      : undefined;
+  lrFaltando.push("Modelo completo do Lucro Real ainda não disponível para cálculo.");
   resultados.push({
     regime: "real",
     resultado: lrFaltando.length ? "B" : "A",
-    ...(lrMensais === undefined ? {} : { tributosMensais: lrMensais }),
-    ...(lrAnual === undefined ? {} : { tributosAnuais: lrAnual }),
-    ...(lrAliquota === undefined ? {} : { aliquotaEfetiva: lrAliquota }),
     faltando: lrFaltando,
-    riscos: lrFaltando.length ? ["Dados insuficientes para o Lucro Real"] : [],
-    memoria: lrAnual
-      ? [
-          {
-            etapa: "Lucro estimado",
-            descricao: "Resultado tributável estimado após despesas informadas.",
-            regra: "lucro-real.base",
-            referencia: "Regras aprovadas vigentes",
-          },
-        ]
-      : [],
+    riscos: ["Modelo fiscal incompleto; revisão profissional necessária"],
+    memoria: [],
   });
 
   const sensibilidade = [0, 0.1, 0.2, 0.3, 0.5].map((variacao) => {
@@ -238,9 +159,11 @@ export function calcularTributacao(
     premissas: [
       "Os dados informados não são tratados como zero.",
       "O resultado depende das regras aprovadas carregadas pelo servidor.",
+      "Os modelos completos dos regimes ainda não estão habilitados; os resultados permanecem inconclusivos.",
       "Tributos devem ser validados pelo contador responsável.",
     ],
     limitacoes: [
+      "As regras fiscais aprovadas e os modelos completos de cálculo ainda não estão disponíveis.",
       "Não considera incentivos fiscais específicos não cadastrados.",
       "Não substitui a revisão técnica do contador.",
     ],

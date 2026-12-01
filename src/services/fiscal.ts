@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { obterEmpresaBanco, type EmpresaBanco } from "@/services/banco";
 import { apenasDigitos } from "@/lib/formatos";
 import { calcularTributacao, type DadosMotor, type RegraAprovada } from "@/lib/motor-tributario";
 import type { SituacaoCadastral } from "@/mocks";
@@ -28,6 +29,121 @@ export interface DiagnosticoFiscal {
   versaoMotor: string | null;
   criadoEm: string;
   atualizadoEm: string;
+}
+
+export interface RelatorioDiagnosticoBanco {
+  diagnostico: DiagnosticoFiscal;
+  empresa: EmpresaBanco;
+  dados: Array<{
+    id: string;
+    campo: string;
+    valor: unknown;
+    periodo: string | null;
+    origem: string | null;
+    qualidade: string;
+  }>;
+  comparacoes: Array<{
+    regime: string;
+    resultado: string;
+    tributosMensais: number | null;
+    tributosAnuais: number | null;
+    aliquotaEfetiva: number | null;
+    faltando: string[];
+    riscos: string[];
+  }>;
+  ultimaAprovacao: {
+    decisao: string;
+    comentario: string | null;
+    criadoEm: string;
+  } | null;
+  regrasAprovadas: number;
+  regrasPropostas: number;
+}
+
+export async function obterRelatorioDiagnosticoBanco(
+  escritorioId: string,
+  diagnosticoId: string,
+): Promise<RelatorioDiagnosticoBanco | null> {
+  const diagnostico = await obterDiagnosticoBanco(escritorioId, diagnosticoId);
+  if (!diagnostico) return null;
+
+  const empresa = await obterEmpresaBanco(diagnostico.empresaId);
+  if (!empresa) throw new Error("A empresa deste diagnóstico não foi encontrada.");
+
+  const [dadosResult, calculoResult, aprovacaoResult, regrasResult] = await Promise.all([
+    supabase
+      .from("dados_informados")
+      .select("id,campo,valor,periodo,origem,qualidade")
+      .eq("escritorio_id", escritorioId)
+      .eq("diagnostico_id", diagnosticoId)
+      .eq("versao", diagnostico.versaoAtual)
+      .order("criado_em"),
+    supabase
+      .from("calculos")
+      .select("id")
+      .eq("escritorio_id", escritorioId)
+      .eq("diagnostico_id", diagnosticoId)
+      .order("criado_em", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    supabase
+      .from("aprovacoes")
+      .select("decisao,comentario,criado_em")
+      .eq("escritorio_id", escritorioId)
+      .eq("diagnostico_id", diagnosticoId)
+      .order("criado_em", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    supabase.from("regras").select("status"),
+  ]);
+  if (dadosResult.error) throw dadosResult.error;
+  if (calculoResult.error) throw calculoResult.error;
+  if (aprovacaoResult.error) throw aprovacaoResult.error;
+  if (regrasResult.error) throw regrasResult.error;
+
+  const comparacoesResult = calculoResult.data
+    ? await supabase
+        .from("comparacoes")
+        .select(
+          "regime,resultado,tributos_mensais,tributos_anuais,aliquota_efetiva,faltando,riscos",
+        )
+        .eq("escritorio_id", escritorioId)
+        .eq("calculo_id", calculoResult.data.id)
+    : null;
+  if (comparacoesResult?.error) throw comparacoesResult.error;
+
+  return {
+    diagnostico,
+    empresa,
+    dados: (dadosResult.data ?? []).map((dado) => ({
+      id: dado.id,
+      campo: dado.campo,
+      valor: dado.valor,
+      periodo: dado.periodo,
+      origem: dado.origem,
+      qualidade: dado.qualidade,
+    })),
+    comparacoes: (comparacoesResult?.data ?? []).map((comparacao) => ({
+      regime: comparacao.regime,
+      resultado: comparacao.resultado,
+      tributosMensais: comparacao.tributos_mensais,
+      tributosAnuais: comparacao.tributos_anuais,
+      aliquotaEfetiva: comparacao.aliquota_efetiva,
+      faltando: comparacao.faltando,
+      riscos: comparacao.riscos,
+    })),
+    ultimaAprovacao: aprovacaoResult.data
+      ? {
+          decisao: aprovacaoResult.data.decisao,
+          comentario: aprovacaoResult.data.comentario,
+          criadoEm: aprovacaoResult.data.criado_em,
+        }
+      : null,
+    regrasAprovadas: (regrasResult.data ?? []).filter((regra) => regra.status === "aprovada")
+      .length,
+    regrasPropostas: (regrasResult.data ?? []).filter((regra) => regra.status === "proposta")
+      .length,
+  };
 }
 
 export async function listarDiagnosticosBanco(escritorioId: string, empresaId?: string) {
@@ -265,19 +381,21 @@ export async function calcularDiagnosticoBanco(
   if (!diag) throw new Error("Diagnóstico não encontrado.");
 
   const valores = Object.fromEntries(dadosLinhas.map((d) => [d.campo, d.valor]));
+  const numeroOpcional = (valor: unknown) =>
+    typeof valor === "number" && Number.isFinite(valor) ? valor : undefined;
+  const faturamento12m = numeroOpcional(valores["faturamento12m"]);
+  const faturamentoNaoDeclarado = numeroOpcional(valores["faturamentoNaoDeclarado"]);
+  const folha12m = numeroOpcional(valores["folha12m"]);
+  const despesasOperacionais = numeroOpcional(valores["despesasOperacionais"]);
+  const receitaRevendaPercentual = numeroOpcional(valores["receitaRevendaPercentual"]);
+  if (faturamento12m === undefined) throw new Error("Faturamento de 12 meses ausente ou inválido.");
   const entrada: DadosMotor = {
-    faturamento12m: Number(valores["faturamento12m"] ?? 0),
+    faturamento12m,
     periodoApuracao: String(valores["periodoApuracao"] ?? ""),
-    ...(valores["faturamentoNaoDeclarado"] === undefined
-      ? {}
-      : { faturamentoNaoDeclarado: Number(valores["faturamentoNaoDeclarado"]) }),
-    ...(valores["folha12m"] === undefined ? {} : { folha12m: Number(valores["folha12m"]) }),
-    ...(valores["despesasOperacionais"] === undefined
-      ? {}
-      : { despesasOperacionais: Number(valores["despesasOperacionais"]) }),
-    ...(valores["receitaRevendaPercentual"] === undefined
-      ? {}
-      : { receitaRevendaPercentual: Number(valores["receitaRevendaPercentual"]) }),
+    ...(faturamentoNaoDeclarado === undefined ? {} : { faturamentoNaoDeclarado }),
+    ...(folha12m === undefined ? {} : { folha12m }),
+    ...(despesasOperacionais === undefined ? {} : { despesasOperacionais }),
+    ...(receitaRevendaPercentual === undefined ? {} : { receitaRevendaPercentual }),
     ...(valores["anexo"] === undefined
       ? {}
       : { anexo: valores["anexo"] as NonNullable<DadosMotor["anexo"]> }),
@@ -291,9 +409,9 @@ export async function calcularDiagnosticoBanco(
             DadosMotor["situacaoCadastral"]
           >,
         }),
-    ...(valores["optanteSimples"] === undefined
+    ...(typeof valores["optanteSimples"] !== "boolean"
       ? {}
-      : { optanteSimples: Boolean(valores["optanteSimples"]) }),
+      : { optanteSimples: valores["optanteSimples"] }),
   };
 
   const regrasLinhas = erro(
@@ -336,7 +454,7 @@ export async function calcularDiagnosticoBanco(
       .single(),
   );
 
-  await supabase.from("comparacoes").insert(
+  const comparacoes = await supabase.from("comparacoes").insert(
     resultado.resultados.map((r) => ({
       escritorio_id: escritorioId,
       calculo_id: calculo.id,
@@ -350,16 +468,19 @@ export async function calcularDiagnosticoBanco(
       sensibilidade: resultado.sensibilidade as never,
     })),
   );
-  await supabase
+  if (comparacoes.error) throw comparacoes.error;
+  const atualizacao = await supabase
     .from("diagnosticos")
     .update({ status: "calculado", versao_motor: resultado.motorVersao })
     .eq("escritorio_id", escritorioId)
     .eq("id", diagnosticoId);
-  await supabase.rpc("registrar_evento", {
+  if (atualizacao.error) throw atualizacao.error;
+  const evento = await supabase.rpc("registrar_evento", {
     p_escritorio: escritorioId,
     p_tipo: "calculo",
     p_evento: "diagnostico.calculado",
   });
+  if (evento.error) throw evento.error;
   return resultado;
 }
 

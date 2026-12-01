@@ -56,6 +56,7 @@
 10. **Relatórios:** resumo executivo e relatório técnico (estrutura da seção 9.2 do documento mestre), PDF com identificador único, versões e memória de cálculo.
 11. **Revisão e aprovação** do diagnóstico pelo contador responsável.
 12. **Auditoria:** registro imutável de logins, permissões, cálculos, aprovações, uso da IA e consultas de CNPJ.
+13. **Link público do escritório:** ao enviar, criar/associar a empresa e o diagnóstico, registrar os dados e preparar um pré-relatório privado para o contador. Sem regras fiscais aprovadas ou dados essenciais, os regimes permanecem inconclusivos; o envio nunca representa recomendação ao cliente.
 
 ### 2.2 Fora (fases seguintes)
 

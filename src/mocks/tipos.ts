@@ -8,7 +8,8 @@ export type StatusDiagnostico =
   | "calculado"
   | "em_revisao"
   | "aprovado"
-  | "rejeitado";
+  | "rejeitado"
+  | "arquivado";
 export type Resultado = "A" | "B" | "C";
 export type Origem = "base_cnpj" | "usuario" | "documento" | "ia";
 export type StatusRegra = "proposta" | "em_revisao" | "aprovada" | "rejeitada" | "substituida";

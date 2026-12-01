@@ -71,8 +71,14 @@ export async function enviarLeadPublico(entrada: LeadPublicoEntrada) {
     },
   });
   if (error) throw new Error(await mensagemDaFalha(error));
-  if (typeof data !== "object" || data === null || data.recebida !== true)
+  if (
+    typeof data !== "object" ||
+    data === null ||
+    data.recebida !== true ||
+    typeof data.diagnosticoPronto !== "boolean"
+  )
     throw new Error("O servidor não confirmou o recebimento. Tente novamente.");
+  return { diagnosticoPronto: data.diagnosticoPronto };
 }
 
 export async function enviarWhatsAppLead(leadId: string) {

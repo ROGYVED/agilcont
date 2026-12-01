@@ -50,4 +50,21 @@ describe("motor tributário puro", () => {
     const r = calcularTributacao({ ...base, situacaoCadastral: "baixada" }, regras);
     expect(r.resultados.find((x) => x.regime === "simples")?.resultado).toBe("B");
   });
+
+  it("mantém todos os regimes inconclusivos enquanto os modelos completos não existem", () => {
+    const r = calcularTributacao(
+      {
+        ...base,
+        despesasOperacionais: 200_000,
+        receitaRevendaPercentual: 100,
+      },
+      regras,
+    );
+    expect(r.resultados).toHaveLength(3);
+    expect(r.resultados.every((resultado) => resultado.resultado === "B")).toBe(true);
+    expect(r.resultados.every((resultado) => resultado.tributosAnuais === undefined)).toBe(true);
+    expect(r.premissas).toContain(
+      "Os modelos completos dos regimes ainda não estão habilitados; os resultados permanecem inconclusivos.",
+    );
+  });
 });

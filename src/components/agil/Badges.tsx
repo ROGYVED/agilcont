@@ -94,6 +94,7 @@ const statusDiag: Record<TStatusDiag, { tom: Tom; rotulo: string }> = {
   em_revisao: { tom: "azul", rotulo: "Em revisão" },
   aprovado: { tom: "verde", rotulo: "Aprovado" },
   rejeitado: { tom: "vermelho", rotulo: "Rejeitado" },
+  arquivado: { tom: "neutro", rotulo: "Arquivado" },
 };
 export const rotuloStatusDiagnostico = (s: TStatusDiag) => statusDiag[s].rotulo;
 export function StatusDiagnostico({ status }: { status: TStatusDiag }) {

@@ -63,6 +63,7 @@ const status: TStatus[] = [
   "em_revisao",
   "aprovado",
   "rejeitado",
+  "arquivado",
 ];
 const siglas = { simples: "SN", presumido: "LP", real: "LR" } as const;
 

@@ -81,6 +81,7 @@ function PaginaCaptacao() {
   const [consentiuContato, setConsentiuContato] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [enviado, setEnviado] = useState(false);
+  const [diagnosticoPronto, setDiagnosticoPronto] = useState(false);
   const [erro, setErro] = useState("");
 
   const enviar = async (evento: FormEvent<HTMLFormElement>) => {
@@ -101,9 +102,14 @@ function PaginaCaptacao() {
     };
     setEnviando(true);
     try {
-      await enviarLeadPublico(entrada);
+      const resultado = await enviarLeadPublico(entrada);
+      setDiagnosticoPronto(resultado.diagnosticoPronto);
       setEnviado(true);
-      toast.success("Solicitação enviada ao escritório.");
+      toast.success(
+        resultado.diagnosticoPronto
+          ? "Pré-diagnóstico preparado para avaliação do contador."
+          : "Solicitação enviada para triagem do escritório.",
+      );
     } catch (falha) {
       const mensagem =
         falha instanceof Error ? falha.message : "Não foi possível enviar. Tente novamente.";
@@ -140,8 +146,7 @@ function PaginaCaptacao() {
           <p className="mt-5 text-base leading-7 text-muted-foreground">
             Envie algumas informações para{" "}
             <strong className="font-semibold text-foreground">{escritorio.nomeEscritorio}</strong>.
-            A solicitação será registrada na fila segura do ÁgilConte e distribuída à equipe
-            responsável, que poderá entrar em contato para os próximos passos.
+            O sistema prepara um pré-diagnóstico privado para revisão do contador responsável.
           </p>
           <div className="mt-8 space-y-4 rounded-3xl border bg-card/60 p-5 sm:p-6">
             <div className="flex gap-3">
@@ -157,7 +162,7 @@ function PaginaCaptacao() {
                 2
               </span>
               <p className="text-sm leading-6 text-muted-foreground">
-                O cadastro da empresa é consultado em fonte pública e enviado ao escritório.
+                O cadastro da empresa é consultado em fonte pública e o pré-diagnóstico é montado.
               </p>
             </div>
             <div className="flex gap-3">
@@ -165,7 +170,7 @@ function PaginaCaptacao() {
                 3
               </span>
               <p className="text-sm leading-6 text-muted-foreground">
-                O escritório revisa as informações antes de apresentar qualquer análise.
+                O contador recebe os dados, pendências e resultados inconclusivos para avaliação.
               </p>
             </div>
           </div>
@@ -183,8 +188,9 @@ function PaginaCaptacao() {
               </div>
               <h2 className="mt-6 text-2xl font-semibold">Solicitação recebida</h2>
               <p className="mx-auto mt-3 max-w-md text-sm leading-6 text-muted-foreground">
-                Seus dados foram enviados com segurança. A equipe responsável poderá entrar em
-                contato para revisar as informações e dar continuidade.
+                {diagnosticoPronto
+                  ? "Os dados e o pré-diagnóstico foram enviados com segurança ao escritório para avaliação do contador."
+                  : "Seus dados foram enviados com segurança para triagem do escritório contábil."}
               </p>
               <p className="mt-5 text-xs text-muted-foreground">
                 Este envio não representa um diagnóstico tributário definitivo.

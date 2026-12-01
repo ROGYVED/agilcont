@@ -37,12 +37,14 @@ import {
 import {
   listarUsuarios,
   obterDiagnostico,
+  obterRelatorioDiagnosticoBanco,
   obterEmpresa,
   obterEscritorio,
   revisarDiagnostico,
+  aprovarDiagnosticoBanco,
 } from "@/services";
 import type { Diagnostico, Empresa, Escritorio, Usuario } from "@/services";
-import { usePapel } from "@/contexts/papel";
+import { qSessao, usePapel, useSessao } from "@/contexts/papel";
 import { formatarData, formatarDataHora } from "@/lib/formatos";
 import { meta } from "@/lib/meta";
 import { gerarPDFDiagnostico } from "@/lib/pdf-diagnostico";
@@ -53,10 +55,25 @@ const qEsc = queryOptions({ queryKey: ["escritorio"], queryFn: obterEscritorio }
 const qUsuarios = queryOptions({ queryKey: ["usuarios"], queryFn: listarUsuarios });
 const qEmpresa = (id: string) =>
   queryOptions({ queryKey: ["empresa", id], queryFn: () => obterEmpresa(id) });
+const qRelatorioBanco = (escritorioId: string, id: string) =>
+  queryOptions({
+    queryKey: ["relatorio-diagnostico-banco", escritorioId, id],
+    queryFn: () => obterRelatorioDiagnosticoBanco(escritorioId, id),
+  });
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const Route = createFileRoute("/_sistema/diagnosticos/$id/relatorio")({
   loader: async ({ context, params }) => {
     const qc = context.queryClient;
+    if (uuid.test(params.id)) {
+      const sessao = await qc.ensureQueryData(qSessao);
+      if (!sessao?.atual) throw notFound();
+      const relatorio = await qc.ensureQueryData(
+        qRelatorioBanco(sessao.atual.escritorioId, params.id),
+      );
+      if (!relatorio) throw notFound();
+      return;
+    }
     const d = await qc.ensureQueryData(qDiag(params.id));
     if (!d) throw notFound();
     await Promise.all([
@@ -94,6 +111,16 @@ const nomeRegime = {
 } as const;
 
 function Pagina() {
+  const { id } = Route.useParams();
+  const { atual } = useSessao();
+  return uuid.test(id) ? (
+    <PaginaRelatorioBanco escritorioId={atual.escritorioId} id={id} />
+  ) : (
+    <PaginaDemonstracao />
+  );
+}
+
+function PaginaDemonstracao() {
   const { id } = Route.useParams();
   const qc = useQueryClient();
   const { data: d } = useSuspenseQuery(qDiag(id));
@@ -204,6 +231,208 @@ function Pagina() {
           <Tecnico ctx={ctx} />
         </TabsContent>
       </Tabs>
+    </div>
+  );
+}
+
+function PaginaRelatorioBanco({ escritorioId, id }: { escritorioId: string; id: string }) {
+  const qc = useQueryClient();
+  const { userId } = useSessao();
+  const { permissoes } = usePapel();
+  const { data: relatorio } = useSuspenseQuery(qRelatorioBanco(escritorioId, id));
+  if (!relatorio) return <EstadoVazio icone="lupa" titulo="Diagnóstico não encontrado" />;
+
+  const { diagnostico, empresa, dados } = relatorio;
+  const dadoFaturamento = dados.find((dado) => dado.campo === "faturamento12m");
+  const faturamento = dadoFaturamento?.valor;
+  const periodo = dadoFaturamento?.periodo;
+  const pendencias = [...new Set(relatorio.comparacoes.flatMap((item) => item.faltando))];
+  const podeAprovar =
+    relatorio.regrasAprovadas > 0 &&
+    relatorio.comparacoes.length > 0 &&
+    relatorio.comparacoes.every((item) => item.resultado !== "B");
+
+  async function revisar(acao: "aprovar" | "ajustes" | "rejeitar", comentario: string) {
+    await aprovarDiagnosticoBanco(
+      escritorioId,
+      id,
+      diagnostico.versaoAtual,
+      userId,
+      acao,
+      comentario,
+    );
+    await qc.invalidateQueries({ queryKey: ["relatorio-diagnostico-banco", escritorioId, id] });
+    toast.success(
+      acao === "aprovar"
+        ? "Pré-diagnóstico aprovado para avaliação interna."
+        : acao === "ajustes"
+          ? "Ajustes registrados."
+          : "Pré-diagnóstico rejeitado.",
+    );
+  }
+
+  return (
+    <div className="space-y-5">
+      <div>
+        <p className="text-sm text-muted-foreground">
+          {empresa.razaoSocial} · versão {diagnostico.versaoAtual}
+        </p>
+        <h1 className="text-2xl font-semibold sm:text-3xl">Pré-diagnóstico</h1>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Status: {diagnostico.status.replaceAll("_", " ")}
+        </p>
+        <Button
+          variant="outline"
+          className="mt-3"
+          disabled={!relatorio.comparacoes.length}
+          onClick={() => {
+            gerarPDFDiagnostico({
+              titulo: "Pré-diagnóstico tributário — avaliação interna",
+              empresa: empresa.razaoSocial,
+              cnpj: empresa.cnpj,
+              versao: diagnostico.versaoAtual,
+              status: diagnostico.status,
+              premissas: [
+                `Faturamento informado: ${typeof faturamento === "number" ? faturamento : "não informado"}`,
+                `Período informado: ${periodo ?? "não informado"}`,
+                "Dados cadastrais consultados em fonte pública e sujeitos a conferência.",
+              ],
+              limitacoes: [
+                "Documento preliminar destinado à avaliação do contador responsável.",
+                "Não constitui conclusão nem recomendação tributária.",
+                "Regimes sem regra aprovada ou dados suficientes permanecem inconclusivos.",
+              ],
+              memoria: [],
+              resultados: relatorio.comparacoes.map((item) => ({
+                regime: item.regime,
+                resultado: item.resultado as "A" | "B" | "C",
+                ...(item.tributosAnuais === null ? {} : { tributosAnuais: item.tributosAnuais }),
+                ...(item.faltando.length ? { faltando: item.faltando } : {}),
+              })),
+            });
+            toast.success("PDF preliminar gerado para avaliação interna.");
+          }}
+        >
+          <Download />
+          Baixar relatório preliminar
+        </Button>
+      </div>
+
+      {permissoes.podeAprovar &&
+      podeAprovar &&
+      diagnostico.status !== "aprovado" &&
+      diagnostico.status !== "rejeitado" ? (
+        <BarraRevisao titulo="Avaliação do contador responsável" aoConfirmar={revisar} />
+      ) : null}
+
+      <section className="rounded-2xl border border-warning/40 bg-warning/5 p-4 text-sm">
+        <h2 className="font-semibold">Relatório preliminar para uso interno</h2>
+        <p className="mt-1 text-muted-foreground">
+          Este material não é uma conclusão tributária nem deve ser apresentado ao cliente como
+          recomendação. Regras aprovadas disponíveis: {relatorio.regrasAprovadas}. O motor fiscal
+          completo ainda não está disponível; por isso, os regimes permanecem inconclusivos e sem
+          valores de tributos.
+          {relatorio.regrasPropostas > 0
+            ? ` Regras aguardando revisão: ${relatorio.regrasPropostas}.`
+            : ""}
+        </p>
+      </section>
+      {permissoes.podeAprovar && !podeAprovar && (
+        <p className="rounded-xl border bg-muted/40 p-3 text-sm text-muted-foreground">
+          A aprovação final fica bloqueada enquanto houver regimes inconclusivos ou regras fiscais
+          pendentes de validação.
+        </p>
+      )}
+
+      <section className="grid gap-3 rounded-2xl border bg-card p-4 text-sm sm:grid-cols-2">
+        <p>
+          <span className="text-muted-foreground">CNPJ: </span>
+          <CNPJ valor={empresa.cnpj} />
+        </p>
+        <p>
+          <span className="text-muted-foreground">Situação cadastral: </span>
+          {empresa.situacao}
+        </p>
+        <p>
+          <span className="text-muted-foreground">Faturamento declarado: </span>
+          <ValorMonetario valor={typeof faturamento === "number" ? faturamento : undefined} />
+        </p>
+        <p>
+          <span className="text-muted-foreground">Período informado: </span>
+          {periodo ?? "Não informado"}
+        </p>
+        <p>
+          <span className="text-muted-foreground">CNAE principal: </span>
+          {empresa.cnaePrincipal || "Não informado"}
+        </p>
+        <p>
+          <span className="text-muted-foreground">Regime atual declarado: </span>
+          {String(dados.find((dado) => dado.campo === "regimeAtual")?.valor ?? "Não informado")}
+        </p>
+      </section>
+
+      <section className="rounded-2xl border bg-card p-4">
+        <h2 className="mb-3 text-lg font-semibold">Comparação preliminar</h2>
+        {relatorio.comparacoes.length ? (
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Regime</TableHead>
+                  <TableHead>Resultado</TableHead>
+                  <TableHead className="text-right">Tributos anuais</TableHead>
+                  <TableHead className="text-right">Alíquota efetiva</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {relatorio.comparacoes.map((item) => (
+                  <TableRow key={item.regime}>
+                    <TableCell>
+                      {item.regime in nomeRegime
+                        ? nomeRegime[item.regime as keyof typeof nomeRegime]
+                        : item.regime}
+                    </TableCell>
+                    <TableCell>
+                      <ResultadoBadge resultado={item.resultado as "A" | "B" | "C"} compacto />
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <ValorMonetario valor={item.tributosAnuais ?? undefined} />
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <Percentual valor={item.aliquotaEfetiva ?? undefined} />
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            O cálculo preliminar ainda não foi registrado.
+          </p>
+        )}
+      </section>
+
+      <section className="rounded-2xl border bg-card p-4">
+        <h2 className="text-lg font-semibold">Pendências para avaliação</h2>
+        {pendencias.length ? (
+          <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-muted-foreground">
+            {pendencias.map((pendencia) => (
+              <li key={pendencia}>{pendencia}</li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-2 text-sm text-muted-foreground">
+            Não há pendências automáticas registradas; valide os dados e as fontes antes de
+            concluir.
+          </p>
+        )}
+        {relatorio.ultimaAprovacao?.comentario && (
+          <p className="mt-3 border-t pt-3 text-sm">
+            Último comentário: {relatorio.ultimaAprovacao.comentario}
+          </p>
+        )}
+      </section>
     </div>
   );
 }

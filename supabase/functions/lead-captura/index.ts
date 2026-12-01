@@ -133,31 +133,86 @@ Deno.serve(async (req) => {
         404,
       );
 
-    const { error: erroCadastro } = await supabase.from("leads").insert({
-      escritorio_id: null,
-      nome_contato: nomeContato,
-      email,
-      telefone,
-      cnpj,
-      razao_social: consulta.empresa.razaoSocial,
-      nome_fantasia: consulta.empresa.nomeFantasia,
-      situacao: consulta.empresa.situacao || null,
-      cnae_principal: consulta.empresa.cnaePrincipal || null,
-      municipio: consulta.empresa.municipio || null,
-      uf: consulta.empresa.uf || null,
-      optante_simples: consulta.empresa.optanteSimples,
-      optante_mei: consulta.empresa.optanteMei,
-      abertura: consulta.empresa.abertura || null,
-      faturamento_declarado: faturamentoDeclarado,
-      periodo_inicio: periodoInicio,
-      periodo_fim: periodoFim,
-      regime_atual: regimeAtual,
-      consentimento_em: new Date().toISOString(),
-      consentimento_versao: versaoConsentimento,
-    });
+    let escritorioId: string | null = null;
+    let responsavelId: string | null = null;
+    if (slug) {
+      const { data: escritorio, error: erroEscritorio } = await supabase
+        .from("escritorios")
+        .select("id")
+        .eq("slug_publico", slug)
+        .maybeSingle();
+      if (erroEscritorio) throw erroEscritorio;
+      if (!escritorio) return json({ error: "Este link de diagnóstico não está disponível." }, 404);
+
+      const { data: membros, error: erroMembros } = await supabase
+        .from("membros")
+        .select("user_id")
+        .eq("escritorio_id", escritorio.id)
+        .eq("ativo", true)
+        .in("papel", ["administrador", "contador"])
+        .order("criado_em")
+        .limit(1);
+      if (erroMembros) throw erroMembros;
+      if (!membros?.length)
+        return json(
+          {
+            error:
+              "O escritório ainda não possui um contador responsável para receber solicitações.",
+          },
+          503,
+        );
+      escritorioId = escritorio.id;
+      responsavelId = membros[0]!.user_id;
+    }
+
+    const { data: lead, error: erroCadastro } = await supabase
+      .from("leads")
+      .insert({
+        escritorio_id: escritorioId,
+        responsavel_id: responsavelId,
+        distribuido_em: escritorioId ? new Date().toISOString() : null,
+        nome_contato: nomeContato,
+        email,
+        telefone,
+        cnpj,
+        razao_social: consulta.empresa.razaoSocial,
+        nome_fantasia: consulta.empresa.nomeFantasia,
+        situacao: consulta.empresa.situacao || null,
+        cnae_principal: consulta.empresa.cnaePrincipal || null,
+        municipio: consulta.empresa.municipio || null,
+        uf: consulta.empresa.uf || null,
+        optante_simples: consulta.empresa.optanteSimples,
+        optante_mei: consulta.empresa.optanteMei,
+        abertura: consulta.empresa.abertura || null,
+        faturamento_declarado: faturamentoDeclarado,
+        periodo_inicio: periodoInicio,
+        periodo_fim: periodoFim,
+        regime_atual: regimeAtual,
+        consentimento_em: new Date().toISOString(),
+        consentimento_versao: versaoConsentimento,
+      })
+      .select("id")
+      .single();
     if (erroCadastro) throw erroCadastro;
 
-    return json({ recebida: true }, 201);
+    if (escritorioId) {
+      const { data: conversao, error: erroConversao } = await supabase.rpc("converter_lead", {
+        p_lead_id: lead.id,
+      });
+      if (erroConversao) throw erroConversao;
+      if (!ehObjeto(conversao) || typeof conversao["diagnosticoId"] !== "string")
+        throw new Error("A conversão do lead não retornou um diagnóstico.");
+
+      const { error: erroCalculo } = await supabase.functions.invoke("diagnostico-calcular", {
+        body: {
+          escritorio_id: escritorioId,
+          diagnostico_id: conversao["diagnosticoId"],
+        },
+      });
+      if (erroCalculo) throw erroCalculo;
+    }
+
+    return json({ recebida: true, diagnosticoPronto: Boolean(escritorioId) }, 201);
   } catch (error) {
     if (error instanceof ErroConsultaCNPJ) return json({ error: error.message }, error.status);
     console.error("Falha ao carregar o link de captação ou registrar o lead.", error);

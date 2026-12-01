@@ -183,9 +183,16 @@ function ColetaBanco({
       <CartaoVidro className="space-y-2">
         <h2 className="font-semibold">Próximas etapas</h2>
         <p className="text-sm text-muted-foreground">
-          A coleta complementar, o cálculo tributário e a comparação ainda são demonstrativos e não
-          estão habilitados para este diagnóstico.
+          Os dados do link foram convertidos em um pré-diagnóstico para revisão do contador. A
+          ausência de regra aprovada ou de dados essenciais mantém os regimes inconclusivos.
         </p>
+        {diagnostico.status === "calculado" && (
+          <Button asChild variant="assinatura" className="mt-2">
+            <Link to="/diagnosticos/$id/relatorio" params={{ id: diagnostico.id }}>
+              Abrir pré-diagnóstico
+            </Link>
+          </Button>
+        )}
         <Button asChild variant="outline" className="mt-2">
           <Link to="/empresas/$id" params={{ id: empresa.id }}>
             Voltar à empresa

@@ -7,10 +7,21 @@ do $$
 declare
   u1 uuid := gen_random_uuid(); u2 uuid := gen_random_uuid(); u3 uuid := gen_random_uuid();
   u4 uuid := gen_random_uuid(); e1 uuid; e2 uuid; lead_global uuid; empresa_convertida uuid;
-  lead_whatsapp uuid; diagnostico_convertido uuid; tok text; n int; r text := E'\n';
+  lead_whatsapp uuid; lead_automatico uuid; diagnostico_convertido uuid; tok text; n int; r text := E'\n';
+  cnpj_teste1 text; cnpj_teste2 text;
   v_rate_hash text := repeat(md5(gen_random_uuid()::text), 2); v_rate_ok boolean; v_preparado jsonb;
-  v record; b boolean; b2 boolean; b3 boolean; master_report text := '';
+  v record; v_conversao jsonb; b boolean; b2 boolean; b3 boolean; master_report text := '';
 begin
+  loop
+    cnpj_teste1 := lpad(floor(random() * 100000000000000)::bigint::text, 14, '0');
+    exit when not exists (select 1 from public.escritorios where cnpj = cnpj_teste1);
+  end loop;
+  loop
+    cnpj_teste2 := lpad(floor(random() * 100000000000000)::bigint::text, 14, '0');
+    exit when cnpj_teste2 <> cnpj_teste1
+      and not exists (select 1 from public.escritorios where cnpj = cnpj_teste2);
+  end loop;
+
   insert into auth.users (id, email, email_confirmed_at, raw_user_meta_data, aud, role)
   values (u1, 'teste1@exemplo.invalid', now(), '{"nome":"T1"}', 'authenticated', 'authenticated'),
          (u2, 'teste2@exemplo.invalid', now(), '{"nome":"T2"}', 'authenticated', 'authenticated'),
@@ -21,13 +32,14 @@ begin
   -- U1 (com 2FA na sessão) cria o escritório E1
   perform set_config('request.jwt.claims', json_build_object('sub',u1,'role','authenticated','aal','aal2')::text, true);
   execute 'set local role authenticated';
-  e1 := public.criar_escritorio('Escritório Teste Um', '00000000000191', 'Campinas', 'sp');
+  e1 := public.criar_escritorio('Escritório Teste Um', cnpj_teste1, 'Campinas', 'sp');
   insert into public.empresas (escritorio_id, cnpj, razao_social) values (e1, '00123456000149', 'Empresa A1');
+  execute 'set local role service_role';
   insert into public.leads (
-    escritorio_id, nome_contato, email, telefone, cnpj, razao_social,
+    escritorio_id, responsavel_id, nome_contato, email, telefone, cnpj, razao_social,
     faturamento_declarado, periodo_inicio, periodo_fim, consentimento_em, consentimento_versao
   ) values (
-    e1, 'Prospecto A1', 'prospecto@exemplo.invalid', '11987654321', '00123456000149',
+    e1, u3, 'Prospecto A1', 'prospecto@exemplo.invalid', '11987654321', '00123456000149',
     'Empresa Prospecto A1', 120000, '2025-11', '2026-10', now(), 'captacao-v1'
   );
   execute 'reset role';
@@ -57,7 +69,7 @@ begin
   -- U2 cria E2 e tenta ver/alterar E1
   perform set_config('request.jwt.claims', json_build_object('sub',u2,'role','authenticated','aal','aal2')::text, true);
   execute 'set local role authenticated';
-  e2 := public.criar_escritorio('Escritório Teste Dois', '00000000000272', null, null);
+  e2 := public.criar_escritorio('Escritório Teste Dois', cnpj_teste2, null, null);
   select count(*) into n from public.empresas; r := r || '2: U2 vê empresas=' || n || ' (esp 0)' || E'\n';
   select count(*) into n from public.escritorios; r := r || '3: U2 vê escritórios=' || n || ' (esp 1)' || E'\n';
   select count(*) into n from public.auditoria where escritorio_id = e1; r := r || '4: U2 vê auditoria do E1=' || n || ' (esp 0)' || E'\n';
@@ -222,6 +234,30 @@ begin
   master_report := master_report || ',lead-convertido=' || n || '(esp 1)';
   select count(*) into n from public.diagnosticos where id = diagnostico_convertido;
   master_report := master_report || ',diagnostico-criado=' || n || '(esp 1)';
+  execute 'reset role';
+  perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+  execute 'set local role service_role';
+  insert into public.leads (
+    escritorio_id, responsavel_id, nome_contato, email, telefone, cnpj, razao_social,
+    faturamento_declarado, periodo_inicio, periodo_fim, consentimento_em, consentimento_versao
+  ) values (
+    e1, u3, 'Prospecto link', 'link@exemplo.invalid', '11987654321', '00123456000149',
+    'Empresa Prospecto Link', 120000, '2025-11', '2026-10', now(), 'captacao-v3'
+  ) returning id into lead_automatico;
+  v_conversao := public.converter_lead(lead_automatico);
+  select count(*) into n
+    from public.leads
+    where id = lead_automatico
+      and etapa = 'convertido'
+      and diagnostico_id = (v_conversao ->> 'diagnosticoId')::uuid;
+  master_report := master_report || ',service-role-conversao=' || n || '(esp 1)';
+  execute 'reset role';
+  perform set_config(
+    'request.jwt.claims',
+    json_build_object('sub',u4,'role','authenticated','aal','aal2')::text,
+    true
+  );
+  execute 'set local role authenticated';
   perform public.atribuir_lead_global(lead_whatsapp, e1, u3);
   v_preparado := public.preparar_envio_whatsapp_lead(lead_whatsapp);
   if v_preparado ->> 'eventoId' is not null then
@@ -275,7 +311,7 @@ begin
   master_report := master_report || ',edit=' || n;
   select * into v from public.verificar_cadeia_auditoria(e1);
   master_report := master_report || ',cadeia=' || v.integra;
-  r := r || 'Master: ' || master_report || E'\n';
+  r := 'Master: ' || master_report || E'\n' || r;
   execute 'reset role';
 
   raise exception 'RELATORIO (tudo foi desfeito)%', r;
