@@ -12,6 +12,7 @@ describe("App routing", () => {
 
     expect(router.matchRoutes("/").at(-1)?.routeId).toBe("/");
     expect(router.matchRoutes("/").at(-1)?.routeId).not.toBe(rootRouteId);
+    expect(router.matchRoutes("/login").at(-1)?.routeId).toBe("/login/");
     expect(
       router.matchRoutes("/landing/00000000-0000-0000-0000-000000000001").at(-1)?.routeId,
     ).toBe("/landing/$slug");

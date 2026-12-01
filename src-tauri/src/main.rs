@@ -6,10 +6,10 @@ fn main() {
     tauri::Builder::default()
         .setup(|app| {
             let (endereco, esquema, host) = if cfg!(debug_assertions) {
-                ("http://localhost:8080", "http", "localhost")
+                ("http://localhost:8080/login", "http", "localhost")
             } else {
                 (
-                    "https://agilcont-contabilidade.vercel.app",
+                    "https://agilcont-contabilidade.vercel.app/login",
                     "https",
                     "agilcont-contabilidade.vercel.app",
                 )
