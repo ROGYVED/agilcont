@@ -8,17 +8,21 @@ Plataforma SaaS de **inteligência tributária para escritórios de contabilidad
 
 ## O que já funciona de verdade
 
-| Área                                                                    | Situação                                               |
-| ----------------------------------------------------------------------- | ------------------------------------------------------ |
-| Cadastro, confirmação de e-mail, login, esqueci/redefinir senha         | Banco real (Supabase Auth)                             |
-| 2FA (TOTP) — obrigatório para Administrador e Contador                  | Banco real                                             |
-| Criar escritório (primeiro acesso)                                      | Banco real                                             |
-| Usuários, papéis e convites (link de uso único, 7 dias)                 | Banco real                                             |
-| Empresas (lista, cadastro manual, página da empresa)                    | Banco real                                             |
-| Auditoria encadeada por hash (só inclusão, verificável)                 | Banco real                                             |
-| Painel (empresas, atividades)                                           | Banco real; indicadores de diagnóstico em demonstração |
-| Diagnósticos, coleta, comparação, relatório, base de regras, assistente | **Demonstração** (dados fictícios, com faixa avisando) |
-| Consulta automática de CNPJ                                             | Próxima fase (hoje o cadastro é manual)                |
+| Área                                                            | Situação                                                |
+| --------------------------------------------------------------- | ------------------------------------------------------- |
+| Cadastro, confirmação de e-mail, login, esqueci/redefinir senha | Banco real (Supabase Auth)                              |
+| 2FA (TOTP) — obrigatório para Administrador e Contador          | Banco real                                              |
+| Criar escritório (primeiro acesso)                              | Banco real                                              |
+| Usuários, papéis e convites (link de uso único, 7 dias)         | Banco real                                              |
+| Empresas (lista, cadastro manual, página da empresa)            | Banco real                                              |
+| Auditoria encadeada por hash (só inclusão, verificável)         | Banco real                                              |
+| Painel, empresas, equipe e auditoria                            | Banco real, com dados escopados pelo escritório         |
+| Diagnósticos, coleta, pré-cálculo e relatório                   | Banco real; resultados fiscais permanecem inconclusivos |
+| Base de regras                                                  | Lê regras reais; produção sem regras cadastradas        |
+| Assistente                                                      | Desativado até validação e definição de privacidade     |
+| Consulta automática de CNPJ e captação por link                 | Serviços reais; captação prepara o diagnóstico interno  |
+
+> O motor tributário ainda não está completo. O sistema não apresenta valores de tributos nem recomenda regimes enquanto não houver modelos completos e regras fiscais validadas por contador.
 
 ## Tecnologia
 
@@ -43,8 +47,8 @@ React 19 + TanStack Start (Vite), Tailwind + shadcn/ui, React Three Fiber (3D), 
 No Supabase, abra **SQL Editor → New query**:
 
 1. Cole todo o conteúdo de [`banco/00_instalar_tudo.sql`](banco/00_instalar_tudo.sql) e clique em **Run**. Ele cria tabelas, funções, regras de acesso (RLS) e auditoria numa única transação.
-2. Para habilitar diagnóstico fiscal, regras, CNPJ, relatórios e LGPD, execute, nesta ordem, [`banco/04_produto_fiscal.sql`](banco/04_produto_fiscal.sql) e [`banco/05_lgpd_operacao.sql`](banco/05_lgpd_operacao.sql).
-2. (Recomendado) Cole [`banco/03_teste_seguranca.sql`](banco/03_teste_seguranca.sql) e rode. Ele **termina com um "erro" proposital** chamado `RELATORIO`, que mostra o resultado e desfaz tudo. Confira: todas as linhas devem ser `ok` ou ter o valor igual ao `esp`.
+2. Para habilitar o produto fiscal, LGPD, administração global e captação, execute em ordem [`banco/04_produto_fiscal.sql`](banco/04_produto_fiscal.sql), [`banco/05_lgpd_operacao.sql`](banco/05_lgpd_operacao.sql) e os scripts numerados de [`banco/06_master_global.sql`](banco/06_master_global.sql) a [`banco/10_captacao_preparacao_automatica.sql`](banco/10_captacao_preparacao_automatica.sql).
+3. (Recomendado) Cole [`banco/03_teste_seguranca.sql`](banco/03_teste_seguranca.sql) e rode. Ele **termina com um "erro" proposital** chamado `RELATORIO`, que mostra o resultado e desfaz tudo. Confira: todas as linhas devem ser `ok` ou ter o valor igual ao `esp`.
 
 > Os arquivos `banco/01_estrutura.sql` e `banco/02_ajustes.sql` são as mesmas migrações separadas (também em `drizzle/migrations/`). Use **ou** o `00_instalar_tudo.sql` **ou** os dois separados, nunca ambos.
 
@@ -106,14 +110,14 @@ O build gera a saída de deploy da Vercel em `.vercel/output/`. Para publicar:
 1. Importe este repositório no painel da Vercel e configure o comando de build como `npm run build`.
 2. Configure as variáveis abaixo nos ambientes de produção e preview, usando os valores do seu projeto Supabase. As variáveis `VITE_*` são lidas durante o build; as demais são usadas na renderização no servidor.
 
-   | Variável | Valor |
-   | --- | --- |
-   | `VITE_SUPABASE_URL` | URL do projeto Supabase |
-   | `VITE_SUPABASE_PUBLISHABLE_KEY` | Chave publicável do Supabase |
-   | `VITE_SUPABASE_PROJECT_ID` | Referência do projeto Supabase |
-   | `SUPABASE_URL` | URL do projeto Supabase |
-   | `SUPABASE_PUBLISHABLE_KEY` | A mesma chave publicável |
-   | `SUPABASE_PROJECT_ID` | A mesma referência do projeto |
+   | Variável                        | Valor                          |
+   | ------------------------------- | ------------------------------ |
+   | `VITE_SUPABASE_URL`             | URL do projeto Supabase        |
+   | `VITE_SUPABASE_PUBLISHABLE_KEY` | Chave publicável do Supabase   |
+   | `VITE_SUPABASE_PROJECT_ID`      | Referência do projeto Supabase |
+   | `SUPABASE_URL`                  | URL do projeto Supabase        |
+   | `SUPABASE_PUBLISHABLE_KEY`      | A mesma chave publicável       |
+   | `SUPABASE_PROJECT_ID`           | A mesma referência do projeto  |
 
 3. Configure `https://agilcont-contabilidade.vercel.app` como `Site URL` em **Supabase → Authentication → URL Configuration** e adicione `https://agilcont-contabilidade.vercel.app/**` às URLs de redirecionamento. Mantenha `http://localhost:8080/**` para desenvolvimento local.
 
@@ -126,7 +130,7 @@ Nunca use uma chave `service_role` ou `sb_secret_*` em variáveis `VITE_*` ou no
 | Comando          | O que faz                                |
 | ---------------- | ---------------------------------------- |
 | `bun run dev`    | Servidor de desenvolvimento (porta 8080) |
-| `bun run build`  | Build de produção em `.output/`          |
+| `bun run build`  | Build de produção em `.vercel/output/`   |
 | `bun run test`   | Testes (Vitest)                          |
 | `bun run lint`   | ESLint + Prettier                        |
 | `bun run format` | Formata o código                         |
@@ -158,8 +162,6 @@ src/integrations/supabase/  Cliente Supabase e tipos do banco
 
 ## Próximas fases
 
-1. Consulta de CNPJ com os dados abertos da Receita Federal.
-2. Diagnósticos e coleta de dados no banco (com versões).
-3. Base de regras tributárias (proposta pela IA, aprovada pelo contador).
-4. Motor de cálculo determinístico (Simples → MEI → Presumido → Real → reforma).
-5. Comparação, assistente e relatórios em PDF.
+1. Completar e validar modelos tributários e regras com fontes oficiais e casos de teste.
+2. Habilitar o assistente somente após validar respostas, privacidade e envio de dados.
+3. Implementar notificações persistidas no banco.

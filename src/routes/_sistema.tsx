@@ -3,7 +3,6 @@ import { SidebarProvider } from "@/components/ui/sidebar";
 import { BarraLateral } from "@/components/layout/BarraLateral";
 import { BarraSuperior } from "@/components/layout/BarraSuperior";
 import { MenuInferior } from "@/components/layout/MenuInferior";
-import { FaixaDemonstracao } from "@/components/agil";
 import { qSessao } from "@/contexts/papel";
 import { destinoDaSessao } from "@/services";
 
@@ -16,15 +15,6 @@ export const Route = createFileRoute("/_sistema")({
   },
   component: LayoutSistema,
 });
-
-/** Áreas que ainda usam dados de demonstração (diagnósticos, regras, relatório, assistente). */
-const emDemonstracao = (caminho: string) =>
-  (caminho.startsWith("/diagnosticos") &&
-    caminho !== "/diagnosticos/novo" &&
-    !/^\/diagnosticos\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/coleta$/i.test(
-      caminho,
-    )) ||
-  caminho.startsWith("/regras");
 
 function LayoutSistema() {
   const caminho = useRouterState({ select: (r) => r.location.pathname });
@@ -39,7 +29,6 @@ function LayoutSistema() {
               key={caminho}
               className="mx-auto max-w-7xl animate-in fade-in slide-in-from-bottom-2 duration-200 motion-reduce:animate-none"
             >
-              {emDemonstracao(caminho) && <FaixaDemonstracao />}
               <Outlet />
             </div>
           </main>

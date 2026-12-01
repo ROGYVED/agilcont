@@ -445,6 +445,81 @@ export type Database = {
         };
         Relationships: [];
       };
+      fontes_legais: {
+        Row: {
+          id: string;
+          nome: string;
+          norma: string;
+          artigo: string | null;
+          url: string | null;
+          arquivo_path: string | null;
+          trecho: string | null;
+          consultado_em: string;
+          criado_em: string;
+        };
+        Insert: {
+          id?: string;
+          nome: string;
+          norma: string;
+          artigo?: string | null;
+          url?: string | null;
+          arquivo_path?: string | null;
+          trecho?: string | null;
+          consultado_em?: string;
+          criado_em?: string;
+        };
+        Update: {
+          id?: string;
+          nome?: string;
+          norma?: string;
+          artigo?: string | null;
+          url?: string | null;
+          arquivo_path?: string | null;
+          trecho?: string | null;
+          consultado_em?: string;
+          criado_em?: string;
+        };
+        Relationships: [];
+      };
+      regra_versoes: {
+        Row: {
+          id: string;
+          regra_id: string;
+          versao: number;
+          parametros: Json;
+          vigencia: Json;
+          casos_teste: Json;
+          valido: boolean;
+          aprovado_por: string | null;
+          aprovado_em: string | null;
+          criado_em: string;
+        };
+        Insert: {
+          id?: string;
+          regra_id: string;
+          versao: number;
+          parametros: Json;
+          vigencia: Json;
+          casos_teste?: Json;
+          valido?: boolean;
+          aprovado_por?: string | null;
+          aprovado_em?: string | null;
+          criado_em?: string;
+        };
+        Update: {
+          id?: string;
+          regra_id?: string;
+          versao?: number;
+          parametros?: Json;
+          vigencia?: Json;
+          casos_teste?: Json;
+          valido?: boolean;
+          aprovado_por?: string | null;
+          aprovado_em?: string | null;
+          criado_em?: string;
+        };
+        Relationships: [];
+      };
       diagnosticos: {
         Row: {
           id: string;

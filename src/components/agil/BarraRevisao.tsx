@@ -11,7 +11,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import type { AcaoRevisao } from "@/services";
+export type AcaoRevisao = "aprovar" | "ajustes" | "rejeitar";
 
 const textos: Record<AcaoRevisao, { titulo: string; campo: string; obrigatorio: boolean }> = {
   aprovar: { titulo: "Aprovar", campo: "Comentário (opcional)", obrigatorio: false },

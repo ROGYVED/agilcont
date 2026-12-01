@@ -11,165 +11,145 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import {
-  AvisoRevisao,
   CabecalhoPagina,
-  EsqueletoLista,
+  CartaoVidro,
   ErroRota,
   EstadoVazio,
   FiltroSelect,
-  PropostaPor,
+  EsqueletoLista,
   StatusRegra,
   TODOS,
   rotuloStatusRegra,
-  vigencia,
 } from "@/components/agil";
-import { listarRegras } from "@/services";
+import { listarRegrasBanco } from "@/services";
 import type { StatusRegra as TStatus } from "@/services";
 import { meta } from "@/lib/meta";
 
-const qRegras = queryOptions({ queryKey: ["regras"], queryFn: listarRegras });
+const qRegras = queryOptions({ queryKey: ["regras"], queryFn: listarRegrasBanco });
 
 export const Route = createFileRoute("/_sistema/regras/")({
-  head: () =>
-    meta(
-      "Base de regras",
-      "Regras tributárias versionadas, com status de revisão e origem da proposta.",
-    ),
+  head: () => meta("Base de regras", "Regras tributárias reais, com fonte e status de validação."),
   loader: ({ context }) => context.queryClient.ensureQueryData(qRegras),
-  pendingComponent: () => <EsqueletoLista n={8} />,
+  pendingComponent: () => <EsqueletoLista n={6} />,
   errorComponent: ErroRota,
   component: Pagina,
 });
 
 const statusTodos: TStatus[] = ["proposta", "em_revisao", "aprovada", "rejeitada", "substituida"];
+const opcoesUnicas = (valores: string[]) =>
+  [...new Set(valores)].map((valor) => ({ valor, rotulo: valor }));
+
 function Pagina() {
   const { data: regras } = useSuspenseQuery(qRegras);
   const navigate = useNavigate();
   const [tributo, setTributo] = useState(TODOS);
   const [regime, setRegime] = useState(TODOS);
   const [status, setStatus] = useState(TODOS);
-  const uniq = (xs: string[]) => [...new Set(xs)].map((v) => ({ valor: v, rotulo: v }));
   const filtradas = useMemo(
     () =>
       regras.filter(
-        (r) =>
-          (tributo === TODOS || r.tributo === tributo) &&
-          (regime === TODOS || r.regime === regime) &&
-          (status === TODOS || r.status === status),
+        (regra) =>
+          (tributo === TODOS || regra.tributo === tributo) &&
+          (regime === TODOS || regra.regime === regime) &&
+          (status === TODOS || regra.status === status),
       ),
     [regras, tributo, regime, status],
   );
   const abrir = (id: string) => navigate({ to: "/regras/$id", params: { id } });
 
   return (
-    <div>
+    <div className="space-y-4">
       <CabecalhoPagina
         titulo="Base de regras"
-        descricao="Regras versionadas usadas pelo motor de cálculo. Valores desta demonstração são exemplos."
+        descricao="Apenas regras registradas no banco são exibidas. Uma regra só pode ser aprovada após validação da fonte legal e dos casos de teste."
       />
-      <AvisoRevisao className="mb-4">
-        Regras propostas pela IA só entram em uso depois de aprovadas pelo contador.
-      </AvisoRevisao>
-      <div className="mb-4 grid grid-cols-1 gap-2 sm:flex">
+      <CartaoVidro className="border-warning/40">
+        <p className="text-sm text-muted-foreground">
+          Regras aprovadas disponíveis:{" "}
+          {regras.filter((regra) => regra.status === "aprovada").length}. O motor fiscal permanece
+          inconclusivo enquanto os modelos tributários completos não forem validados.
+        </p>
+      </CartaoVidro>
+      <div className="grid gap-2 sm:flex">
         <FiltroSelect
           rotulo="Tributo"
           valor={tributo}
           aoMudar={setTributo}
-          opcoes={uniq(regras.map((r) => r.tributo))}
+          opcoes={opcoesUnicas(regras.map((regra) => regra.tributo))}
         />
         <FiltroSelect
           rotulo="Regime"
           valor={regime}
           aoMudar={setRegime}
-          opcoes={uniq(regras.map((r) => r.regime))}
+          opcoes={opcoesUnicas(regras.map((regra) => regra.regime))}
         />
         <FiltroSelect
           rotulo="Status"
           valor={status}
           aoMudar={setStatus}
-          opcoes={statusTodos.map((s) => ({ valor: s, rotulo: rotuloStatusRegra(s) }))}
+          opcoes={statusTodos.map((valor) => ({ valor, rotulo: rotuloStatusRegra(valor) }))}
         />
       </div>
       {filtradas.length === 0 ? (
         <EstadoVazio
           icone="balanca"
-          titulo="Nenhuma regra encontrada"
-          descricao="Ajuste os filtros para ver outras regras."
+          titulo={regras.length ? "Nenhuma regra encontrada" : "Nenhuma regra cadastrada"}
+          descricao={
+            regras.length
+              ? "Ajuste os filtros para ver outras regras."
+              : "Não há regras fiscais validadas no banco. Nenhum cálculo tributário numérico será apresentado."
+          }
           acao={
-            <Button
-              variant="outline"
-              onClick={() => {
-                setTributo(TODOS);
-                setRegime(TODOS);
-                setStatus(TODOS);
-              }}
-            >
-              Limpar filtros
-            </Button>
+            regras.length > 0 && (
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setTributo(TODOS);
+                  setRegime(TODOS);
+                  setStatus(TODOS);
+                }}
+              >
+                Limpar filtros
+              </Button>
+            )
           }
         />
       ) : (
-        <>
-          <div className="vidro hidden overflow-hidden rounded-2xl md:block">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Regra</TableHead>
-                  <TableHead>Tributo</TableHead>
-                  <TableHead>Regime</TableHead>
-                  <TableHead>Vigência</TableHead>
-                  <TableHead>Versão</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Proposta por</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filtradas.map((r) => (
-                  <TableRow
-                    key={r.id}
-                    className="cursor-pointer"
-                    onClick={() => abrir(r.id)}
-                    tabIndex={0}
-                    onKeyDown={(e) => e.key === "Enter" && abrir(r.id)}
-                  >
-                    <TableCell className="font-medium">{r.nome}</TableCell>
-                    <TableCell>{r.tributo}</TableCell>
-                    <TableCell>{r.regime}</TableCell>
-                    <TableCell className="tabular whitespace-nowrap">{vigencia(r)}</TableCell>
-                    <TableCell className="tabular">v{r.versao}</TableCell>
-                    <TableCell>
-                      <StatusRegra status={r.status} />
-                    </TableCell>
-                    <TableCell>
-                      <PropostaPor r={r} />
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-          <ul className="space-y-2 md:hidden">
-            {filtradas.map((r) => (
-              <li key={r.id}>
-                <button
-                  type="button"
-                  onClick={() => abrir(r.id)}
-                  className="vidro w-full space-y-2 rounded-2xl p-4 text-left"
+        <div className="overflow-hidden rounded-2xl border bg-card">
+          <Table>
+            <TableHeader>
+              <TableRow className="bg-background-soft">
+                <TableHead>Regra</TableHead>
+                <TableHead>Tributo</TableHead>
+                <TableHead>Regime</TableHead>
+                <TableHead>Vigência</TableHead>
+                <TableHead>Status</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {filtradas.map((regra) => (
+                <TableRow
+                  key={regra.id}
+                  className="cursor-pointer"
+                  onClick={() => abrir(regra.id)}
+                  tabIndex={0}
+                  onKeyDown={(event) => event.key === "Enter" && abrir(regra.id)}
                 >
-                  <p className="font-medium">{r.nome}</p>
-                  <p className="text-sm text-muted-foreground">
-                    {r.tributo} · {r.regime} · v{r.versao}
-                  </p>
-                  <p className="tabular text-xs text-muted-foreground">Vigência {vigencia(r)}</p>
-                  <div className="flex flex-wrap gap-2">
-                    <StatusRegra status={r.status} />
-                    <PropostaPor r={r} />
-                  </div>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </>
+                  <TableCell className="font-medium">{regra.nome}</TableCell>
+                  <TableCell>{regra.tributo}</TableCell>
+                  <TableCell>{regra.regime}</TableCell>
+                  <TableCell className="tabular whitespace-nowrap">
+                    {regra.vigente_de}
+                    {regra.vigente_ate ? ` – ${regra.vigente_ate}` : " – vigente"}
+                  </TableCell>
+                  <TableCell>
+                    <StatusRegra status={regra.status} />
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
       )}
     </div>
   );

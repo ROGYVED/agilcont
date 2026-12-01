@@ -43,27 +43,3 @@ export function AvisoPendente({
     </div>
   );
 }
-
-/** Faixa das áreas que ainda usam dados de demonstração (serão ligadas ao banco nas próximas fases). */
-export function FaixaDemonstracao({
-  className,
-  children,
-}: {
-  className?: string;
-  children?: ReactNode;
-}) {
-  return (
-    <div
-      role="note"
-      className={cn(
-        "mb-4 flex items-start gap-2 rounded-xl border border-dashed border-sky/40 bg-sky/5 px-3 py-2 text-xs text-muted-foreground",
-        className,
-      )}
-    >
-      <Info className="mt-0.5 size-3.5 shrink-0 text-sky" strokeWidth={1.75} />
-      <span>
-        {children ?? "Dados de demonstração — esta área será ligada ao banco nas próximas fases."}
-      </span>
-    </div>
-  );
-}

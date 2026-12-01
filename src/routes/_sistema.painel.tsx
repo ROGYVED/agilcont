@@ -15,30 +15,28 @@ import {
   EstadoErro,
   EstadoVazio,
   AvisoRevisao,
-  FaixaDemonstracao,
 } from "@/components/agil";
 import { Cena3DPainel } from "@/components/cena3d";
 import {
-  listarDiagnosticos,
-  obterIndicadoresPainel,
-  obterUsuarioSync,
-  obterEmpresaSync,
   listarEmpresasBanco,
   listarAuditoria,
   listarMembros,
+  listarDiagnosticosBanco,
 } from "@/services";
 import { descreverEvento } from "@/lib/auditoria";
 import { formatarDataHora, saudacao } from "@/lib/formatos";
 import { meta } from "@/lib/meta";
 import { qSessao, usePapel, useSessao } from "@/contexts/papel";
 
-const qIndicadores = queryOptions({
-  queryKey: ["painel", "indicadores"],
-  queryFn: obterIndicadoresPainel,
-});
-const qDiagnosticos = queryOptions({ queryKey: ["diagnosticos"], queryFn: listarDiagnosticos });
+const qDiagnosticos = (esc: string) =>
+  queryOptions({
+    queryKey: ["diagnosticos", esc],
+    queryFn: () => listarDiagnosticosBanco(esc),
+  });
 const qEmpresas = (esc: string) =>
   queryOptions({ queryKey: ["empresas", esc], queryFn: () => listarEmpresasBanco(esc) });
+const qMembros = (esc: string) =>
+  queryOptions({ queryKey: ["membros", esc], queryFn: () => listarMembros(esc) });
 
 export const Route = createFileRoute("/_sistema/painel")({
   head: () =>
@@ -48,12 +46,12 @@ export const Route = createFileRoute("/_sistema/painel")({
     ),
   loader: async ({ context }) => {
     const sessao = await context.queryClient.ensureQueryData(qSessao);
+    if (!sessao?.atual) return;
+    const esc = sessao.atual.escritorioId;
     await Promise.all([
-      context.queryClient.ensureQueryData(qIndicadores),
-      context.queryClient.ensureQueryData(qDiagnosticos),
-      sessao?.atual
-        ? context.queryClient.ensureQueryData(qEmpresas(sessao.atual.escritorioId))
-        : null,
+      context.queryClient.ensureQueryData(qDiagnosticos(esc)),
+      context.queryClient.ensureQueryData(qEmpresas(esc)),
+      context.queryClient.ensureQueryData(qMembros(esc)),
     ]);
   },
   pendingComponent: CarregandoPainel,
@@ -112,13 +110,31 @@ function Saudacao({ nome }: { nome: string }) {
 }
 
 function Painel() {
-  const { data: ind } = useSuspenseQuery(qIndicadores);
-  const { data: diagnosticos } = useSuspenseQuery(qDiagnosticos);
   const sessao = useSessao();
   const { data: empresas } = useSuspenseQuery(qEmpresas(sessao.atual.escritorioId));
+  const { data: diagnosticos } = useSuspenseQuery(qDiagnosticos(sessao.atual.escritorioId));
+  const { data: membros } = useSuspenseQuery(qMembros(sessao.atual.escritorioId));
   const { permissoes } = usePapel();
   const reduzir = useReducedMotion();
   const primeiroNome = (sessao.nome || sessao.email).split(/[\s@]/)[0]!;
+  const porResponsavel = membros
+    .filter((m) => m.ativo && m.papel !== "leitura")
+    .map((usuario) => {
+      const doResponsavel = diagnosticos.filter((d) => d.responsavelId === usuario.userId);
+      return {
+        usuario,
+        aguardandoDados: doResponsavel.filter((d) => d.status === "aguardando_dados").length,
+        emRevisao: doResponsavel.filter((d) => d.status === "em_revisao").length,
+        outros: doResponsavel.filter((d) =>
+          ["rascunho", "pronto_calcular", "calculado"].includes(d.status),
+        ).length,
+      };
+    });
+  const aguardandoDados = diagnosticos.filter((d) => d.status === "aguardando_dados").length;
+  const aguardandoRevisao = diagnosticos.filter((d) => d.status === "em_revisao").length;
+  const emAndamento = diagnosticos.filter((d) =>
+    ["rascunho", "aguardando_dados", "pronto_calcular", "calculado"].includes(d.status),
+  ).length;
 
   const indicadores = [
     {
@@ -130,21 +146,21 @@ function Painel() {
     },
     {
       rotulo: "Diagnósticos em andamento",
-      valor: ind.emAndamento,
+      valor: emAndamento,
       Icone: ClipboardList,
       cor: "text-primary-strong",
       fundo: "bg-primary-soft",
     },
     {
       rotulo: "Aguardando dados",
-      valor: ind.aguardandoDados,
+      valor: aguardandoDados,
       Icone: Hourglass,
       cor: "text-warning-strong",
       fundo: "bg-warning-soft",
     },
     {
       rotulo: "Aguardando revisão",
-      valor: ind.aguardandoRevisao,
+      valor: aguardandoRevisao,
       Icone: FileCheck2,
       cor: "text-secondary",
       fundo: "bg-secondary-soft",
@@ -155,9 +171,9 @@ function Painel() {
     .slice(0, 5);
   const maxPend = Math.max(
     1,
-    ...ind.porResponsavel.map((p) => p.aguardandoDados + p.emRevisao + p.outros),
+    ...porResponsavel.map((p) => p.aguardandoDados + p.emRevisao + p.outros),
   );
-  const valoresCena = ind.porResponsavel.map((p) => p.aguardandoDados + p.emRevisao + p.outros + 1);
+  const valoresCena = porResponsavel.map((p) => p.aguardandoDados + p.emRevisao + p.outros + 1);
 
   return (
     <div className="space-y-6">
@@ -224,7 +240,6 @@ function Painel() {
               Ver todos <ArrowRight className="size-4" />
             </Link>
           </div>
-          <FaixaDemonstracao />
           {recentes.length === 0 ? (
             <EstadoVazio
               icone="calculadora"
@@ -234,17 +249,17 @@ function Painel() {
           ) : (
             <ul className="divide-y">
               {recentes.map((d) => {
-                const empresa = obterEmpresaSync(d.empresaId);
-                const resp = obterUsuarioSync(d.responsavelId);
+                const empresa = empresas.find((e) => e.id === d.empresaId);
+                const resp = membros.find((m) => m.userId === d.responsavelId);
                 return (
                   <li
                     key={d.id}
                     className="flex flex-col gap-1 py-3 sm:flex-row sm:items-center sm:gap-4"
                   >
                     <div className="min-w-0 flex-1">
-                      <p className="truncate font-medium">{empresa?.razaoSocial}</p>
+                      <p className="truncate font-medium">{empresa?.razaoSocial ?? "Empresa"}</p>
                       <p className="text-xs text-muted-foreground">
-                        {resp?.nome} · v{d.versao}
+                        {resp?.nome ?? "Sem responsável"} · v{d.versaoAtual}
                       </p>
                     </div>
                     <StatusDiagnostico status={d.status} />
@@ -260,28 +275,33 @@ function Painel() {
 
         <CartaoVidro>
           <h2 className="mb-4 text-lg font-semibold">Pendências por responsável</h2>
-          <FaixaDemonstracao />
-          <ul className="space-y-4">
-            {ind.porResponsavel.map((p) => {
-              const total = p.aguardandoDados + p.emRevisao + p.outros;
-              return (
-                <li key={p.usuario.id}>
-                  <div className="mb-1 flex justify-between text-sm">
-                    <span>{p.usuario.nome}</span>
-                    <span className="tabular text-muted-foreground">{total}</span>
-                  </div>
-                  <div
-                    className="flex h-2.5 overflow-hidden rounded-full bg-muted"
-                    style={{ width: `${Math.max(8, (total / maxPend) * 100)}%` }}
-                  >
-                    <span className="bg-warning" style={{ flex: p.aguardandoDados }} />
-                    <span className="bg-secondary" style={{ flex: p.emRevisao }} />
-                    <span className="bg-sky" style={{ flex: p.outros }} />
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
+          {porResponsavel.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              Nenhum responsável ativo para exibir pendências.
+            </p>
+          ) : (
+            <ul className="space-y-4">
+              {porResponsavel.map((p) => {
+                const total = p.aguardandoDados + p.emRevisao + p.outros;
+                return (
+                  <li key={p.usuario.userId}>
+                    <div className="mb-1 flex justify-between text-sm">
+                      <span>{p.usuario.nome}</span>
+                      <span className="tabular text-muted-foreground">{total}</span>
+                    </div>
+                    <div
+                      className="flex h-2.5 overflow-hidden rounded-full bg-muted"
+                      style={{ width: `${Math.max(8, (total / maxPend) * 100)}%` }}
+                    >
+                      <span className="bg-warning" style={{ flex: p.aguardandoDados }} />
+                      <span className="bg-secondary" style={{ flex: p.emRevisao }} />
+                      <span className="bg-sky" style={{ flex: p.outros }} />
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
           <div className="mt-4 flex flex-wrap gap-3 text-xs text-muted-foreground">
             <span className="flex items-center gap-1">
               <span className="size-2 rounded-full bg-warning" />

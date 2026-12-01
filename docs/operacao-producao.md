@@ -6,18 +6,19 @@
 - Executar `banco/00_instalar_tudo.sql`, `banco/04_produto_fiscal.sql` e `banco/05_lgpd_operacao.sql`.
 - Executar `banco/06_master_global.sql` e, em seguida, `banco/07_captacao_leads.sql`; a migração equivalente do CRM está em `drizzle/migrations/0004_captacao_leads.sql`.
 - Executar `banco/08_captacao_global.sql` e depois `banco/09_producao_captacao_whatsapp.sql`; as equivalentes Drizzle são `drizzle/migrations/0005_captacao_global.sql` e `drizzle/migrations/0006_producao_captacao_whatsapp.sql`. Validar os casos de isolamento, limitação de requisições, conversão e reserva de mensagem em `banco/03_teste_seguranca.sql`.
+- Executar `banco/10_captacao_preparacao_automatica.sql`; a migração equivalente está em `drizzle/migrations/0007_captacao_preparacao_automatica.sql`.
 - A migração 09 agenda o expurgo diário pelo `pg_cron`. Após aplicá-la, confirme em `cron.job` que `agilconte-expurgo-leads` está ativo. A função apaga leads não convertidos após 90 dias e hashes de limite antigos; não pode ser chamada pelo navegador.
 - A captação pública limita cada origem a cinco tentativas a cada 15 minutos. O IP não é armazenado em claro: a função grava somente um hash com chave de servidor e o expurgo remove essas chaves em até dois dias.
 - Antes do piloto, confirme no gateway Supabase que `cf-connecting-ip`/`x-real-ip` são sobrescritos pelo proxy ou que o último item de `x-forwarded-for` é o endereço do cliente; o limite depende desse cabeçalho confiável.
 - Configurar Confirm Email, Password Protection, MFA TOTP e SMTP próprio.
-- Implantar todas as Edge Functions de `supabase/functions/`.
+- Implantar as Edge Functions necessárias do diretório `supabase/functions/`. `assistente-perguntar` permanece desativada e não envia perguntas a provedores externos.
 - Habilitar PITR no Supabase e confirmar o plano de backup.
 - Realizar o teste de restauração em projeto temporário.
 - Revisar a base de CNPJ importada e registrar `data_referencia`.
 - A consulta de CNPJ no cadastro usa a API pública da BrasilAPI pela Edge Function `cnpj-consultar`; os dados são retornados para conferência e só são gravados após confirmação do usuário.
 - A captação pública usa `/diagnostico` para a fila global e links exclusivos por escritório em `/landing/{slug}`. A Edge Function `lead-captura` consulta o CNPJ na BrasilAPI e grava a solicitação com consentimento; leads globais aguardam distribuição no painel master `/master` e leads atribuídos são acompanhados no CRM `/leads`.
 - O instalador desktop ainda não está publicado. A rota `/download` não disponibiliza binários até que o pacote seja compilado, assinado e validado; não anunciar o aplicativo como pronto antes disso.
-- Aprovar pelo menos 20 casos reais anonimizados no contador responsável.
+- Validar casos tributários com um contador responsável antes de habilitar qualquer resultado numérico.
 
 ## Secrets das Edge Functions
 
@@ -27,7 +28,7 @@ Nunca colocar `service_role` no front-end. Secrets esperados:
 - `SUPABASE_ANON_KEY`
 - `SUPABASE_SERVICE_ROLE_KEY` apenas nas funções de servidor que precisam de acesso administrativo, incluindo `lead-captura`; nunca no navegador
 - `UAZAPI_SERVER_URL` e `UAZAPI_INSTANCE_TOKEN` apenas nos secrets do Supabase para `lead-whatsapp`; nunca em variáveis `VITE_*`
-- `ANTHROPIC_API_KEY` apenas se o assistente de IA estiver habilitado
+- Nenhuma chave de provedor de IA é necessária nesta versão. Não configure um provedor até definir e aprovar a política de privacidade para envio de dados fiscais.
 
 Não configurar chaves privadas no `.env` do navegador. A função `lead-whatsapp` exige JWT, consentimento versionado, 2FA, permissão de escritório e registro do resultado antes de considerar o contato concluído. A mensagem inicial é fixa e não usa IA. Envios sem confirmação (timeout, falha de resposta ou processo interrompido) bloqueiam novas tentativas; verifique o histórico da instância Uazapi e reconcilie o evento antes de liberar um novo envio. Faça a reconciliação no SQL Editor inserindo um novo evento (`mensagem_enviada` se entregue, ou `mensagem_falhou` com `detalhes.falha = 'recusado'` se comprovadamente não entregue), sem editar ou excluir o evento original. Não repita o contato sem confirmar que a mensagem anterior não foi entregue.
 
@@ -57,7 +58,7 @@ npm install
 npm run test
 npm run lint
 npm run build
-npx wrangler deploy --config .output/server/wrangler.json
+npx vercel deploy --prebuilt --prod --yes
 ```
 
 ## Segurança

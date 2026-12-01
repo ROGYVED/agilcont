@@ -17,39 +17,47 @@ import {
   ErroRota,
   EstadoVazio,
   FiltroSelect,
-  ResultadoBadge,
   StatusDiagnostico,
   TODOS,
   rotuloStatusDiagnostico,
 } from "@/components/agil";
 import {
-  listarDiagnosticosComResumo,
-  listarResponsaveis,
-  destinoDiagnostico,
-  type Diagnostico,
+  listarDiagnosticosBanco,
+  listarEmpresasBanco,
+  listarMembros,
+  type DiagnosticoFiscal,
   type StatusDiagnostico as TStatus,
 } from "@/services";
-import { usePapel } from "@/contexts/papel";
+import { qSessao, usePapel, useSessao } from "@/contexts/papel";
 import { formatarDataHora } from "@/lib/formatos";
 import { meta } from "@/lib/meta";
 
-const qDiags = queryOptions({
-  queryKey: ["diagnosticos", "resumo"],
-  queryFn: listarDiagnosticosComResumo,
-});
-const qResp = queryOptions({ queryKey: ["responsaveis"], queryFn: listarResponsaveis });
+const qDiags = (esc: string) =>
+  queryOptions({
+    queryKey: ["diagnosticos", esc],
+    queryFn: () => listarDiagnosticosBanco(esc),
+  });
+const qEmpresas = (esc: string) =>
+  queryOptions({ queryKey: ["empresas", esc], queryFn: () => listarEmpresasBanco(esc) });
+const qMembros = (esc: string) =>
+  queryOptions({ queryKey: ["membros", esc], queryFn: () => listarMembros(esc) });
 
 export const Route = createFileRoute("/_sistema/diagnosticos/")({
   head: () =>
     meta(
       "Diagnósticos",
-      "Diagnósticos tributários do escritório, com status, versão e resultado por regime.",
+      "Diagnósticos do escritório com status e versão; cálculos permanecem inconclusivos até a validação dos dados e das regras.",
     ),
-  loader: ({ context }) =>
-    Promise.all([
-      context.queryClient.ensureQueryData(qDiags),
-      context.queryClient.ensureQueryData(qResp),
-    ]),
+  loader: async ({ context }) => {
+    const sessao = await context.queryClient.ensureQueryData(qSessao);
+    if (!sessao?.atual) return;
+    const esc = sessao.atual.escritorioId;
+    await Promise.all([
+      context.queryClient.ensureQueryData(qDiags(esc)),
+      context.queryClient.ensureQueryData(qEmpresas(esc)),
+      context.queryClient.ensureQueryData(qMembros(esc)),
+    ]);
+  },
   pendingComponent: () => <EsqueletoLista n={8} />,
   errorComponent: ErroRota,
   component: Diagnosticos,
@@ -65,29 +73,23 @@ const status: TStatus[] = [
   "rejeitado",
   "arquivado",
 ];
-const siglas = { simples: "SN", presumido: "LP", real: "LR" } as const;
-
-function Resumo({ d }: { d: Diagnostico }) {
-  if (d.resultados.length === 0)
+function Resumo({ d }: { d: DiagnosticoFiscal }) {
+  if (d.status !== "calculado")
     return <span className="text-sm text-muted-foreground">Ainda não calculado</span>;
-  return (
-    <div className="flex flex-wrap gap-1">
-      {d.resultados.map((r) => (
-        <span key={r.regime} title={r.regime}>
-          <ResultadoBadge resultado={r.resultado} compacto prefixo={siglas[r.regime]} />
-        </span>
-      ))}
-    </div>
-  );
+  return <span className="text-sm text-muted-foreground">Pré-cálculo inconclusivo</span>;
 }
 
 function Diagnosticos() {
-  const { data: diags } = useSuspenseQuery(qDiags);
-  const { data: responsaveis } = useSuspenseQuery(qResp);
+  const { atual } = useSessao();
+  const { data: diags } = useSuspenseQuery(qDiags(atual.escritorioId));
+  const { data: empresas } = useSuspenseQuery(qEmpresas(atual.escritorioId));
+  const { data: membros } = useSuspenseQuery(qMembros(atual.escritorioId));
   const { permissoes } = usePapel();
   const navigate = useNavigate();
   const [fStatus, setFStatus] = useState(TODOS);
   const [fResp, setFResp] = useState(TODOS);
+  const empresasPorId = new Map(empresas.map((empresa) => [empresa.id, empresa]));
+  const membrosPorId = new Map(membros.map((membro) => [membro.userId, membro]));
   const lista = useMemo(
     () =>
       diags
@@ -99,12 +101,11 @@ function Diagnosticos() {
         .sort((a, b) => b.atualizadoEm.localeCompare(a.atualizadoEm)),
     [diags, fStatus, fResp],
   );
-  const abrir = (d: Diagnostico) =>
+  const abrir = (d: DiagnosticoFiscal) =>
     navigate({
-      to:
-        destinoDiagnostico(d) === "coleta"
-          ? "/diagnosticos/$id/coleta"
-          : "/diagnosticos/$id/comparacao",
+      to: ["rascunho", "aguardando_dados", "pronto_calcular"].includes(d.status)
+        ? "/diagnosticos/$id/coleta"
+        : "/diagnosticos/$id/comparacao",
       params: { id: d.id },
     });
 
@@ -112,7 +113,7 @@ function Diagnosticos() {
     <div>
       <CabecalhoPagina
         titulo="Diagnósticos"
-        descricao="SN = Simples Nacional · LP = Lucro Presumido · LR = Lucro Real. Resultados são cenários estimados, sujeitos à revisão do contador."
+        descricao="Os cálculos permanecem inconclusivos até haver dados completos e regras fiscais aprovadas."
         acoes={
           permissoes.podeEditar && (
             <Button asChild variant="assinatura">
@@ -135,24 +136,32 @@ function Diagnosticos() {
           rotulo="Responsável"
           valor={fResp}
           aoMudar={setFResp}
-          opcoes={responsaveis.map((u) => ({ valor: u.id, rotulo: u.nome }))}
+          opcoes={membros
+            .filter((membro) => membro.ativo && membro.papel !== "leitura")
+            .map((membro) => ({ valor: membro.userId, rotulo: membro.nome }))}
         />
       </div>
       {lista.length === 0 ? (
         <EstadoVazio
           icone="calculadora"
           titulo="Nenhum diagnóstico encontrado"
-          descricao="Ajuste os filtros ou crie um novo diagnóstico."
+          descricao={
+            diags.length === 0
+              ? "Este escritório ainda não possui diagnósticos."
+              : "Ajuste os filtros ou crie um novo diagnóstico."
+          }
           acao={
-            <Button
-              variant="outline"
-              onClick={() => {
-                setFStatus(TODOS);
-                setFResp(TODOS);
-              }}
-            >
-              Limpar filtros
-            </Button>
+            diags.length > 0 && (
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setFStatus(TODOS);
+                  setFResp(TODOS);
+                }}
+              >
+                Limpar filtros
+              </Button>
+            )
           }
         />
       ) : (
@@ -178,15 +187,19 @@ function Diagnosticos() {
                     tabIndex={0}
                     onKeyDown={(e) => e.key === "Enter" && abrir(d)}
                   >
-                    <TableCell className="font-medium">{d.empresa?.razaoSocial}</TableCell>
+                    <TableCell className="font-medium">
+                      {empresasPorId.get(d.empresaId)?.razaoSocial ?? "Empresa não encontrada"}
+                    </TableCell>
                     <TableCell>
                       <StatusDiagnostico status={d.status} />
                     </TableCell>
-                    <TableCell className="tabular">v{d.versao}</TableCell>
+                    <TableCell className="tabular">v{d.versaoAtual}</TableCell>
                     <TableCell>
                       <Resumo d={d} />
                     </TableCell>
-                    <TableCell className="text-sm">{d.responsavel?.nome}</TableCell>
+                    <TableCell className="text-sm">
+                      {membrosPorId.get(d.responsavelId ?? "")?.nome ?? "Não atribuído"}
+                    </TableCell>
                     <TableCell className="tabular text-sm text-muted-foreground">
                       {formatarDataHora(d.atualizadoEm)}
                     </TableCell>
@@ -203,8 +216,10 @@ function Diagnosticos() {
                   className="block w-full rounded-2xl border bg-card p-4 text-left active:bg-accent"
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <p className="font-medium">{d.empresa?.razaoSocial}</p>
-                    <span className="tabular text-xs text-muted-foreground">v{d.versao}</span>
+                    <p className="font-medium">
+                      {empresasPorId.get(d.empresaId)?.razaoSocial ?? "Empresa não encontrada"}
+                    </p>
+                    <span className="tabular text-xs text-muted-foreground">v{d.versaoAtual}</span>
                   </div>
                   <div className="mt-2">
                     <StatusDiagnostico status={d.status} />
@@ -213,7 +228,8 @@ function Diagnosticos() {
                     <Resumo d={d} />
                   </div>
                   <p className="mt-2 text-xs text-muted-foreground">
-                    {d.responsavel?.nome} · {formatarDataHora(d.atualizadoEm)}
+                    {membrosPorId.get(d.responsavelId ?? "")?.nome ?? "Não atribuído"} ·{" "}
+                    {formatarDataHora(d.atualizadoEm)}
                   </p>
                 </button>
               </li>

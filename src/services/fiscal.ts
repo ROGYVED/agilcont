@@ -104,9 +104,7 @@ export async function obterRelatorioDiagnosticoBanco(
   const comparacoesResult = calculoResult.data
     ? await supabase
         .from("comparacoes")
-        .select(
-          "regime,resultado,tributos_mensais,tributos_anuais,aliquota_efetiva,faltando,riscos",
-        )
+        .select("regime,resultado,faltando,riscos")
         .eq("escritorio_id", escritorioId)
         .eq("calculo_id", calculoResult.data.id)
     : null;
@@ -125,12 +123,17 @@ export async function obterRelatorioDiagnosticoBanco(
     })),
     comparacoes: (comparacoesResult?.data ?? []).map((comparacao) => ({
       regime: comparacao.regime,
-      resultado: comparacao.resultado,
-      tributosMensais: comparacao.tributos_mensais,
-      tributosAnuais: comparacao.tributos_anuais,
-      aliquotaEfetiva: comparacao.aliquota_efetiva,
+      resultado: "B",
+      tributosMensais: null,
+      tributosAnuais: null,
+      aliquotaEfetiva: null,
       faltando: comparacao.faltando,
-      riscos: comparacao.riscos,
+      riscos: [
+        ...new Set([
+          ...comparacao.riscos,
+          "Motor fiscal completo ainda não disponível; sem conclusão numérica.",
+        ]),
+      ],
     })),
     ultimaAprovacao: aprovacaoResult.data
       ? {
@@ -319,7 +322,7 @@ export async function salvarDadosDiagnostico(
   if (r.error) throw r.error;
   const u = await supabase
     .from("diagnosticos")
-    .update({ versao_atual: versao + 1, status: "aguardando_dados" })
+    .update({ versao_atual: versao, status: "aguardando_dados" })
     .eq("escritorio_id", escritorioId)
     .eq("id", diagnosticoId);
   if (u.error) throw u.error;
@@ -347,22 +350,60 @@ export async function listarRegrasBanco() {
   return r;
 }
 
+export async function obterRegraBanco(id: string) {
+  const regraResult = await supabase.from("regras").select("*").eq("id", id).maybeSingle();
+  if (regraResult.error) throw regraResult.error;
+  if (!regraResult.data) return null;
+
+  const [fonteResult, versoesResult] = await Promise.all([
+    regraResult.data.fonte_id
+      ? supabase
+          .from("fontes_legais")
+          .select("id,nome,norma,artigo,url,arquivo_path,trecho,consultado_em")
+          .eq("id", regraResult.data.fonte_id)
+          .maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
+    supabase
+      .from("regra_versoes")
+      .select("versao,parametros,vigencia,casos_teste,valido,criado_em")
+      .eq("regra_id", id)
+      .order("versao", { ascending: false }),
+  ]);
+  if (fonteResult.error) throw fonteResult.error;
+  if (versoesResult.error) throw versoesResult.error;
+  return { ...regraResult.data, fonte: fonteResult.data, versoes: versoesResult.data ?? [] };
+}
+
 export async function decidirRegraBanco(
   id: string,
-  decisao: "aprovada" | "rejeitada",
+  decisao: "aprovada" | "rejeitada" | "em_revisao",
   userId: string,
   comentario?: string,
 ) {
+  if (decisao === "aprovada") {
+    const regra = await obterRegraBanco(id);
+    if (!regra) throw new Error("Regra não encontrada.");
+    if (
+      !(regra.fonte?.url || regra.fonte?.arquivo_path) ||
+      !regra.versoes.some((versao) => versao.valido)
+    )
+      throw new Error("A regra precisa de fonte legal e versão validada antes da aprovação.");
+  }
   const r = await supabase
     .from("regras")
     .update({
       status: decisao,
-      aprovada_por: userId,
-      aprovada_em: new Date().toISOString(),
       comentario: comentario ?? null,
+      ...(decisao === "aprovada"
+        ? { aprovada_por: userId, aprovada_em: new Date().toISOString() }
+        : { aprovada_por: null, aprovada_em: null }),
     })
-    .eq("id", id);
+    .eq("id", id)
+    .in("status", ["proposta", "em_revisao"])
+    .select("id")
+    .maybeSingle();
   if (r.error) throw r.error;
+  if (!r.data) throw new Error("Regra não encontrada ou não está disponível para revisão.");
 }
 
 export async function calcularDiagnosticoBanco(
@@ -370,15 +411,16 @@ export async function calcularDiagnosticoBanco(
   diagnosticoId: string,
   userId: string,
 ) {
+  const diag = await obterDiagnosticoBanco(escritorioId, diagnosticoId);
+  if (!diag) throw new Error("Diagnóstico não encontrado.");
   const dadosLinhas = erro(
     await supabase
       .from("dados_informados")
       .select("campo,valor,periodo,origem,qualidade")
       .eq("escritorio_id", escritorioId)
-      .eq("diagnostico_id", diagnosticoId),
+      .eq("diagnostico_id", diagnosticoId)
+      .eq("versao", diag.versaoAtual),
   );
-  const diag = await obterDiagnosticoBanco(escritorioId, diagnosticoId);
-  if (!diag) throw new Error("Diagnóstico não encontrado.");
 
   const valores = Object.fromEntries(dadosLinhas.map((d) => [d.campo, d.valor]));
   const numeroOpcional = (valor: unknown) =>
@@ -492,6 +534,10 @@ export async function aprovarDiagnosticoBanco(
   decisao: "aprovar" | "ajustes" | "rejeitar",
   comentario?: string,
 ) {
+  if (decisao === "aprovar")
+    throw new Error(
+      "A aprovação final está desativada enquanto o motor fiscal estiver incompleto.",
+    );
   const r = await supabase.from("aprovacoes").insert({
     escritorio_id: escritorioId,
     diagnostico_id: diagnosticoId,
@@ -501,8 +547,7 @@ export async function aprovarDiagnosticoBanco(
     aprovado_por: userId,
   });
   if (r.error) throw r.error;
-  const status =
-    decisao === "aprovar" ? "aprovado" : decisao === "rejeitar" ? "rejeitado" : "aguardando_dados";
+  const status = decisao === "rejeitar" ? "rejeitado" : "aguardando_dados";
   const u = await supabase
     .from("diagnosticos")
     .update({ status })

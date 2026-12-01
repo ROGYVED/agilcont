@@ -1,75 +1,114 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
-import { CheckCircle2, Loader2, Circle } from "lucide-react";
+import { createFileRoute, Link, notFound, useNavigate } from "@tanstack/react-router";
+import { queryOptions, useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { ArrowLeft, Calculator, Loader2 } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
 import { Cena3DCalculando } from "@/components/cena3d";
-import { AvisoRevisao } from "@/components/agil";
+import { AvisoRevisao, ErroRota, EstadoVazio, StatusDiagnostico } from "@/components/agil";
+import { calcularDiagnosticoBanco, obterDiagnosticoBanco } from "@/services";
+import { qSessao, usePapel, useSessao } from "@/contexts/papel";
 import { meta } from "@/lib/meta";
 import { cn } from "@/lib/utils";
 
+const qDiag = (escritorioId: string, id: string) =>
+  queryOptions({
+    queryKey: ["diagnostico-calculo", escritorioId, id],
+    queryFn: () => obterDiagnosticoBanco(escritorioId, id),
+  });
+
 export const Route = createFileRoute("/_sistema/diagnosticos/$id/calculando")({
-  head: () => meta("Calculando", "Cálculo do diagnóstico em andamento."),
+  loader: async ({ context, params }) => {
+    const sessao = await context.queryClient.ensureQueryData(qSessao);
+    if (!sessao?.atual) throw notFound();
+    const diagnostico = await context.queryClient.ensureQueryData(
+      qDiag(sessao.atual.escritorioId, params.id),
+    );
+    if (!diagnostico) throw notFound();
+  },
+  head: () =>
+    meta("Pré-cálculo", "Processamento preliminar do diagnóstico para avaliação interna."),
+  errorComponent: ErroRota,
+  notFoundComponent: () => (
+    <EstadoVazio
+      icone="lupa"
+      titulo="Diagnóstico não encontrado"
+      acao={
+        <Button asChild variant="outline">
+          <Link to="/diagnosticos">Voltar aos diagnósticos</Link>
+        </Button>
+      }
+    />
+  ),
   component: Pagina,
 });
 
-const etapas = [
-  "Organizando os dados confirmados",
-  "Aplicando as regras de cada regime",
-  "Comparando Simples, Presumido e Real",
-];
-const DURACAO_MS = 4000;
-
 function Pagina() {
   const { id } = Route.useParams();
+  const { atual, userId } = useSessao();
+  const { permissoes } = usePapel();
   const navigate = useNavigate();
-  const [atual, setAtual] = useState(0);
-  useEffect(() => {
-    const passo = DURACAO_MS / etapas.length;
-    const ts = etapas.map((_, i) => setTimeout(() => setAtual(i + 1), passo * (i + 1)));
-    const fim = setTimeout(
-      () => navigate({ to: "/diagnosticos/$id/comparacao", params: { id }, replace: true }),
-      DURACAO_MS + 300,
-    );
-    return () => {
-      ts.forEach(clearTimeout);
-      clearTimeout(fim);
-    };
-  }, [id, navigate]);
+  const qc = useQueryClient();
+  const { data: diagnostico } = useSuspenseQuery(qDiag(atual.escritorioId, id));
+  const calculo = useMutation({
+    mutationFn: () => calcularDiagnosticoBanco(atual.escritorioId, id, userId),
+    onSuccess: async () => {
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["diagnostico-calculo", atual.escritorioId, id] }),
+        qc.invalidateQueries({ queryKey: ["diagnostico-coleta", atual.escritorioId, id] }),
+        qc.invalidateQueries({ queryKey: ["diagnosticos", atual.escritorioId] }),
+        qc.invalidateQueries({ queryKey: ["relatorio-diagnostico-banco", atual.escritorioId, id] }),
+      ]);
+      navigate({ to: "/diagnosticos/$id/comparacao", params: { id } });
+    },
+    onError: (error) => {
+      toast.error(error instanceof Error ? error.message : "Não foi possível gerar o pré-cálculo.");
+    },
+  });
+
+  if (!diagnostico) return null;
 
   return (
     <div className="relative -mx-4 -mt-5 min-h-[calc(100vh-4rem)] overflow-hidden sm:-mx-6 lg:-mx-8">
       <Cena3DCalculando className="absolute inset-0" />
       <div className="relative z-10 flex min-h-[calc(100vh-4rem)] items-end justify-center p-4 sm:items-center">
         <div
-          className="vidro w-full max-w-md space-y-4 rounded-2xl p-5"
+          className="vidro w-full max-w-lg space-y-4 rounded-2xl p-5"
           role="status"
           aria-live="polite"
         >
-          <h1 className="text-2xl font-semibold">Calculando o diagnóstico</h1>
-          <ol className="space-y-2">
-            {etapas.map((e, i) => (
-              <li
-                key={e}
-                className={cn(
-                  "flex items-center gap-2 text-sm",
-                  i < atual
-                    ? "text-primary-strong"
-                    : i === atual
-                      ? "font-medium text-foreground"
-                      : "text-muted-foreground",
-                )}
-              >
-                {i < atual ? (
-                  <CheckCircle2 className="size-4" />
-                ) : i === atual ? (
-                  <Loader2 className="size-4 animate-spin motion-reduce:animate-none" />
-                ) : (
-                  <Circle className="size-4" />
-                )}
-                {e}
-              </li>
-            ))}
-          </ol>
-          <AvisoRevisao />
+          <div>
+            <p className="text-sm text-muted-foreground">
+              Diagnóstico · versão {diagnostico.versaoAtual}
+            </p>
+            <h1 className="text-2xl font-semibold">Pré-cálculo para avaliação</h1>
+            <div className="mt-2">
+              <StatusDiagnostico status={diagnostico.status} />
+            </div>
+          </div>
+          <AvisoRevisao>
+            Os regimes permanecem inconclusivos e sem valores até que os modelos fiscais sejam
+            completos e as regras sejam validadas.
+          </AvisoRevisao>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="assinatura"
+              disabled={!permissoes.podeEditar || calculo.isPending}
+              onClick={() => calculo.mutate()}
+            >
+              {calculo.isPending ? (
+                <Loader2 className={cn("animate-spin motion-reduce:animate-none")} />
+              ) : (
+                <Calculator />
+              )}
+              {calculo.isPending ? "Processando…" : "Executar pré-cálculo"}
+            </Button>
+            <Button asChild variant="outline">
+              <Link to="/diagnosticos/$id/coleta" params={{ id }}>
+                <ArrowLeft />
+                Voltar à coleta
+              </Link>
+            </Button>
+          </div>
         </div>
       </div>
     </div>

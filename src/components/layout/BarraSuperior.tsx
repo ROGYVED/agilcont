@@ -1,5 +1,5 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Bell, LogOut, Search, UserRound, Building2, LayoutDashboard } from "lucide-react";
+import { LogOut, Search, UserRound, Building2, LayoutDashboard } from "lucide-react";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { SidebarTrigger } from "@/components/ui/sidebar";
@@ -22,13 +22,12 @@ import {
 import { Logo, CNPJ } from "@/components/agil";
 import {
   listarEmpresasBanco,
-  listarNotificacoesSync,
   sair,
   limparEscritorioSessao,
   selecionarEscritorioSessao,
 } from "@/services";
 import { rotulosPapel, useSessao } from "@/contexts/papel";
-import { apenasDigitos, formatarDataHora } from "@/lib/formatos";
+import { apenasDigitos } from "@/lib/formatos";
 
 function BuscaGlobal() {
   const [termo, setTermo] = useState("");
@@ -114,14 +113,12 @@ export function BarraSuperior() {
     .join("");
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const notificacoes = listarNotificacoesSync();
   async function aoSair() {
     await queryClient.cancelQueries();
     queryClient.clear();
     await sair();
     navigate({ to: "/login", replace: true });
   }
-  const naoLidas = notificacoes.filter((n) => !n.lida).length;
   return (
     <header className="vidro sticky top-0 z-30 flex h-16 items-center gap-3 rounded-none border-x-0 border-t-0 px-3 sm:px-5">
       <SidebarTrigger className="hidden md:inline-flex" />
@@ -137,36 +134,6 @@ export function BarraSuperior() {
       <div className="flex flex-1 justify-center">
         <BuscaGlobal />
       </div>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={`Notificações, ${naoLidas} não lidas`}
-            className="relative"
-          >
-            <Bell strokeWidth={1.75} />
-            {naoLidas > 0 && (
-              <span className="absolute right-1.5 top-1.5 size-2 rounded-full bg-primary ring-2 ring-background" />
-            )}
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-80">
-          <DropdownMenuLabel>Notificações</DropdownMenuLabel>
-          <DropdownMenuSeparator />
-          {notificacoes.map((n) => (
-            <DropdownMenuItem key={n.id} className="flex-col items-start gap-0.5">
-              <span className="flex items-center gap-2 text-sm font-medium">
-                {!n.lida && <span className="size-1.5 rounded-full bg-secondary" />}
-                {n.titulo}
-              </span>
-              <span className="text-xs text-muted-foreground">
-                {n.descricao} · {formatarDataHora(n.dataHora)}
-              </span>
-            </DropdownMenuItem>
-          ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <button

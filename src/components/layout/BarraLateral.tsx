@@ -2,7 +2,6 @@ import { Link, useRouterState } from "@tanstack/react-router";
 import {
   Sidebar,
   SidebarContent,
-  SidebarFooter,
   SidebarGroup,
   SidebarGroupContent,
   SidebarHeader,
@@ -48,13 +47,6 @@ export function BarraLateral() {
           </SidebarGroupContent>
         </SidebarGroup>
       </SidebarContent>
-      {!recolhida && (
-        <SidebarFooter>
-          <p className="px-2 pb-2 text-xs text-muted-foreground">
-            Diagnósticos e regras em demonstração
-          </p>
-        </SidebarFooter>
-      )}
     </Sidebar>
   );
 }
