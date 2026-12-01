@@ -46,8 +46,15 @@ Deno.serve(async (req) => {
       .eq("user_id", usuarioData.user.id)
       .maybeSingle();
     if (estadoError) throw estadoError;
-    if (!master) return resposta({ error: "Conta sem autorização de administrador global." }, 403);
-    if (!master.exige_troca_senha)
+    const { data: perfil, error: perfilError } = await adminClient
+      .from("perfis")
+      .select("exige_troca_senha")
+      .eq("user_id", usuarioData.user.id)
+      .maybeSingle();
+    if (perfilError) throw perfilError;
+    if (!master && !perfil?.exige_troca_senha)
+      return resposta({ error: "A conta não exige uma troca inicial de senha." }, 403);
+    if (!master?.exige_troca_senha && !perfil?.exige_troca_senha)
       return resposta({ error: "A troca obrigatória de senha já foi concluída." }, 409);
 
     const { error: senhaError } = await adminClient.auth.admin.updateUserById(usuarioData.user.id, {
@@ -55,15 +62,27 @@ Deno.serve(async (req) => {
     });
     if (senhaError) throw senhaError;
 
-    const { data: atualizado, error: atualizacaoError } = await adminClient
-      .from("administradores_sistema")
-      .update({ exige_troca_senha: false })
-      .eq("user_id", usuarioData.user.id)
-      .eq("exige_troca_senha", true)
-      .select("user_id")
-      .maybeSingle();
-    if (atualizacaoError) throw atualizacaoError;
-    if (!atualizado) throw new Error("Não foi possível concluir a troca obrigatória de senha.");
+    if (master?.exige_troca_senha) {
+      const { data: atualizado, error: atualizacaoError } = await adminClient
+        .from("administradores_sistema")
+        .update({ exige_troca_senha: false })
+        .eq("user_id", usuarioData.user.id)
+        .eq("exige_troca_senha", true)
+        .select("user_id")
+        .maybeSingle();
+      if (atualizacaoError) throw atualizacaoError;
+      if (!atualizado) throw new Error("Não foi possível concluir a troca obrigatória de senha.");
+    } else {
+      const { data: atualizado, error: atualizacaoError } = await adminClient
+        .from("perfis")
+        .update({ exige_troca_senha: false })
+        .eq("user_id", usuarioData.user.id)
+        .eq("exige_troca_senha", true)
+        .select("user_id")
+        .maybeSingle();
+      if (atualizacaoError) throw atualizacaoError;
+      if (!atualizado) throw new Error("Não foi possível concluir a troca obrigatória de senha.");
+    }
 
     return resposta({ message: "Senha atualizada." }, 200);
   } catch (error) {

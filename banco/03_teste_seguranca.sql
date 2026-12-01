@@ -6,9 +6,10 @@
 do $$
 declare
   u1 uuid := gen_random_uuid(); u2 uuid := gen_random_uuid(); u3 uuid := gen_random_uuid();
-  u4 uuid := gen_random_uuid(); e1 uuid; e2 uuid; lead_global uuid; empresa_convertida uuid;
+  u4 uuid := gen_random_uuid(); u5 uuid := gen_random_uuid(); e1 uuid; e2 uuid; e3 uuid;
+  lead_global uuid; empresa_convertida uuid;
   lead_whatsapp uuid; lead_automatico uuid; diagnostico_convertido uuid; tok text; n int; r text := E'\n';
-  cnpj_teste1 text; cnpj_teste2 text;
+  cnpj_teste1 text; cnpj_teste2 text; cnpj_teste3 text;
   v_rate_hash text := repeat(md5(gen_random_uuid()::text), 2); v_rate_ok boolean; v_preparado jsonb;
   v record; v_conversao jsonb; b boolean; b2 boolean; b3 boolean; master_report text := '';
 begin
@@ -21,12 +22,18 @@ begin
     exit when cnpj_teste2 <> cnpj_teste1
       and not exists (select 1 from public.escritorios where cnpj = cnpj_teste2);
   end loop;
+  loop
+    cnpj_teste3 := lpad(floor(random() * 100000000000000)::bigint::text, 14, '0');
+    exit when cnpj_teste3 not in (cnpj_teste1, cnpj_teste2)
+      and not exists (select 1 from public.escritorios where cnpj = cnpj_teste3);
+  end loop;
 
   insert into auth.users (id, email, email_confirmed_at, raw_user_meta_data, aud, role)
   values (u1, 'teste1@exemplo.invalid', now(), '{"nome":"T1"}', 'authenticated', 'authenticated'),
          (u2, 'teste2@exemplo.invalid', now(), '{"nome":"T2"}', 'authenticated', 'authenticated'),
          (u3, 'teste3@exemplo.invalid', now(), '{"nome":"T3"}', 'authenticated', 'authenticated'),
-         (u4, 'teste4@exemplo.invalid', now(), '{"nome":"T4"}', 'authenticated', 'authenticated');
+         (u4, 'teste4@exemplo.invalid', now(), '{"nome":"T4"}', 'authenticated', 'authenticated'),
+         (u5, 'teste5@exemplo.invalid', now(), '{"nome":"T5"}', 'authenticated', 'authenticated');
   insert into public.administradores_sistema (user_id) values (u4);
 
   -- U1 (com 2FA na sessão) cria o escritório E1
@@ -312,6 +319,52 @@ begin
   select * into v from public.verificar_cadeia_auditoria(e1);
   master_report := master_report || ',cadeia=' || v.integra;
   r := 'Master: ' || master_report || E'\n' || r;
+  execute 'reset role';
+
+  execute 'set local role service_role';
+  update public.perfis set exige_troca_senha = true where user_id = u1;
+  execute 'reset role';
+  perform set_config('request.jwt.claims', json_build_object('sub',u1,'role','authenticated','aal','aal2')::text, true);
+  execute 'set local role authenticated';
+  select public.precisa_trocar_senha() into b;
+  if b then
+    r := r || 'ok 22: usuário provisionado deve trocar a senha' || E'\n';
+  else
+    r := r || 'FALHA 22: troca obrigatória de senha não detectada' || E'\n';
+  end if;
+  b3 := false;
+  begin
+    update public.perfis set exige_troca_senha = false where user_id = u1;
+    b3 := true;
+  exception when others then null;
+  end;
+  if b3 then
+    r := r || 'FALHA 22a: usuário removeu a própria troca obrigatória' || E'\n';
+  else
+    r := r || 'ok 22a: usuário não pode remover a troca obrigatória' || E'\n';
+  end if;
+  execute 'reset role';
+  execute 'set local role service_role';
+  update public.perfis set exige_troca_senha = false where user_id = u1;
+  execute 'reset role';
+
+  perform set_config('request.jwt.claims', json_build_object('sub',u5,'role','authenticated','aal','aal2')::text, true);
+  execute 'set local role authenticated';
+  e3 := public.completar_cadastro_escritorio(
+    'Escritório Primeiro Acesso', cnpj_teste3, 'Campinas', 'SP',
+    'contato@exemplo.invalid', '11987654321', 'Responsável Teste', 'CRC 123'
+  );
+  select count(*) into n
+  from public.escritorios e
+  join public.membros m on m.escritorio_id = e.id
+  join public.perfis p on p.user_id = m.user_id
+  where e.id = e3 and e.email = 'contato@exemplo.invalid'
+    and e.telefone = '11987654321' and p.nome = 'Responsável Teste' and p.crc = 'CRC 123';
+  if n = 1 then
+    r := r || 'ok 23: primeiro acesso salva dados completos do escritório' || E'\n';
+  else
+    r := r || 'FALHA 23: primeiro acesso não salvou todos os dados' || E'\n';
+  end if;
   execute 'reset role';
 
   raise exception 'RELATORIO (tudo foi desfeito)%', r;

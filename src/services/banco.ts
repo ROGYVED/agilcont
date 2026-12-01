@@ -241,15 +241,43 @@ export async function removerFator(factorId: string) {
 /* ---------------- Escritório, perfil, membros, convites ---------------- */
 
 export type EscritorioBanco = Tabela<"escritorios">;
-export async function criarEscritorio(nome: string, cnpj: string, cidade: string, uf: string) {
+export async function completarCadastroEscritorio(dados: {
+  nome: string;
+  cnpj: string;
+  cidade: string;
+  uf: string;
+  email: string;
+  telefone: string;
+  nomeUsuario: string;
+  crc: string;
+}) {
   return ok(
-    await supabase.rpc("criar_escritorio", {
-      p_nome: nome,
-      p_cnpj: apenasDigitos(cnpj),
-      p_cidade: cidade,
-      p_uf: uf,
+    await supabase.rpc("completar_cadastro_escritorio", {
+      p_nome: dados.nome,
+      p_cnpj: apenasDigitos(dados.cnpj),
+      p_cidade: dados.cidade,
+      p_uf: dados.uf,
+      p_email: dados.email,
+      p_telefone: dados.telefone,
+      p_nome_usuario: dados.nomeUsuario,
+      p_crc: dados.crc || null,
     }),
   );
+}
+
+export async function criarAcessoEscritorioMaster(email: string, senha: string) {
+  const { error } = await supabase.functions.invoke("master-criar-escritorio", {
+    body: { email: email.trim().toLowerCase(), senha },
+  });
+  if (!error) return;
+  if (error.context instanceof Response) {
+    const body: unknown = await error.context
+      .clone()
+      .json()
+      .catch(() => null);
+    if (isRecord(body) && typeof body["error"] === "string") throw new Error(body["error"]);
+  }
+  throw error;
 }
 export async function obterEscritorioBanco(id: string) {
   return ok(await supabase.from("escritorios").select("*").eq("id", id).single());

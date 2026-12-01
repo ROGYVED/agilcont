@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { LayoutAcesso } from "@/components/layout/LayoutAcesso";
 import { CampoCNPJ, estadoCNPJ } from "@/components/agil";
 import { qSessao } from "@/contexts/papel";
-import { criarEscritorio, destinoDaSessao, sair } from "@/services";
+import { completarCadastroEscritorio, destinoDaSessao, sair } from "@/services";
 import { useSeguirAcesso } from "@/hooks/use-seguir-acesso";
 import { mensagemErro } from "@/lib/acesso";
 import { meta } from "@/lib/meta";
@@ -33,12 +33,21 @@ function PrimeiroAcesso() {
   const [cnpj, setCnpj] = useState("");
   const [cidade, setCidade] = useState("");
   const [uf, setUf] = useState("");
+  const [email, setEmail] = useState(sessao?.email ?? "");
+  const [telefone, setTelefone] = useState("");
+  const [nomeUsuario, setNomeUsuario] = useState(sessao?.nome ?? "");
+  const [crc, setCrc] = useState(sessao?.crc ?? "");
   const [erro, setErro] = useState("");
   const [enviando, setEnviando] = useState(false);
   const valido =
     nome.trim().length >= 2 &&
     estadoCNPJ(cnpj) === "valido" &&
-    (uf === "" || /^[A-Za-z]{2}$/.test(uf));
+    cidade.trim().length >= 2 &&
+    /^[A-Za-z]{2}$/.test(uf) &&
+    /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim()) &&
+    telefone.replace(/\D/g, "").length >= 10 &&
+    telefone.replace(/\D/g, "").length <= 13 &&
+    nomeUsuario.trim().length >= 2;
   if (sessao?.administradorSistema) {
     return (
       <LayoutAcesso>
@@ -88,7 +97,7 @@ function PrimeiroAcesso() {
     <LayoutAcesso>
       <h1 className="text-2xl font-semibold">Primeiro acesso</h1>
       <p className="mb-5 mt-1 text-sm text-muted-foreground">
-        Você ainda não faz parte de nenhum escritório.
+        Complete os dados do escritório e do responsável para começar.
       </p>
       <form
         className="space-y-3"
@@ -99,7 +108,16 @@ function PrimeiroAcesso() {
           setEnviando(true);
           setErro("");
           try {
-            await criarEscritorio(nome, cnpj, cidade, uf);
+            await completarCadastroEscritorio({
+              nome,
+              cnpj,
+              cidade,
+              uf,
+              email,
+              telefone: telefone.replace(/\D/g, ""),
+              nomeUsuario,
+              crc,
+            });
             await seguir();
           } catch (x) {
             setErro(mensagemErro(x));
@@ -112,6 +130,19 @@ function PrimeiroAcesso() {
           <Building2 className="size-4 text-secondary" />
           Criar escritório
         </h2>
+        <div className="space-y-1.5">
+          <Label htmlFor="pa-responsavel">Nome completo do responsável</Label>
+          <Input
+            id="pa-responsavel"
+            autoComplete="name"
+            value={nomeUsuario}
+            onChange={(e) => setNomeUsuario(e.target.value)}
+          />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="pa-crc">CRC (opcional)</Label>
+          <Input id="pa-crc" value={crc} onChange={(e) => setCrc(e.target.value)} maxLength={40} />
+        </div>
         <div className="space-y-1.5">
           <Label htmlFor="pa-nome">Nome do escritório</Label>
           <Input id="pa-nome" value={nome} onChange={(e) => setNome(e.target.value)} />
@@ -134,6 +165,27 @@ function PrimeiroAcesso() {
               onChange={(e) => setUf(e.target.value.toUpperCase())}
             />
           </div>
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="pa-email">E-mail do escritório</Label>
+          <Input
+            id="pa-email"
+            type="email"
+            autoComplete="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="pa-telefone">Telefone do escritório</Label>
+          <Input
+            id="pa-telefone"
+            type="tel"
+            autoComplete="tel"
+            value={telefone}
+            onChange={(e) => setTelefone(e.target.value)}
+            placeholder="(11) 99999-9999"
+          />
         </div>
         <p className="text-xs text-muted-foreground">
           Você será o administrador e, em seguida, vai configurar a verificação em duas etapas.

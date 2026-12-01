@@ -12,7 +12,7 @@ Plataforma SaaS de **inteligência tributária para escritórios de contabilidad
 | --------------------------------------------------------------- | ------------------------------------------------------- |
 | Cadastro, confirmação de e-mail, login, esqueci/redefinir senha | Banco real (Supabase Auth)                              |
 | 2FA (TOTP) — obrigatório para Administrador e Contador          | Banco real                                              |
-| Criar escritório (primeiro acesso)                              | Banco real                                              |
+| Acesso pelo master e cadastro inicial de escritório            | Banco real; troca de senha obrigatória             |
 | Usuários, papéis e convites (link de uso único, 7 dias)         | Banco real                                              |
 | Empresas (lista, cadastro manual, página da empresa)            | Banco real                                              |
 | Auditoria encadeada por hash (só inclusão, verificável)         | Banco real                                              |
@@ -47,7 +47,7 @@ React 19 + TanStack Start (Vite), Tailwind + shadcn/ui, React Three Fiber (3D), 
 No Supabase, abra **SQL Editor → New query**:
 
 1. Cole todo o conteúdo de [`banco/00_instalar_tudo.sql`](banco/00_instalar_tudo.sql) e clique em **Run**. Ele cria tabelas, funções, regras de acesso (RLS) e auditoria numa única transação.
-2. Para habilitar o produto fiscal, LGPD, administração global e captação, execute em ordem [`banco/04_produto_fiscal.sql`](banco/04_produto_fiscal.sql), [`banco/05_lgpd_operacao.sql`](banco/05_lgpd_operacao.sql) e os scripts numerados de [`banco/06_master_global.sql`](banco/06_master_global.sql) a [`banco/10_captacao_preparacao_automatica.sql`](banco/10_captacao_preparacao_automatica.sql).
+2. Para habilitar o produto fiscal, LGPD, administração global e captação, execute em ordem [`banco/04_produto_fiscal.sql`](banco/04_produto_fiscal.sql), [`banco/05_lgpd_operacao.sql`](banco/05_lgpd_operacao.sql) e os scripts numerados de [`banco/06_master_global.sql`](banco/06_master_global.sql) a [`banco/11_master_provisionamento_escritorio.sql`](banco/11_master_provisionamento_escritorio.sql).
 3. (Recomendado) Cole [`banco/03_teste_seguranca.sql`](banco/03_teste_seguranca.sql) e rode. Ele **termina com um "erro" proposital** chamado `RELATORIO`, que mostra o resultado e desfaz tudo. Confira: todas as linhas devem ser `ok` ou ter o valor igual ao `esp`.
 
 > Os arquivos `banco/01_estrutura.sql` e `banco/02_ajustes.sql` são as mesmas migrações separadas (também em `drizzle/migrations/`). Use **ou** o `00_instalar_tudo.sql` **ou** os dois separados, nunca ambos.

@@ -7,10 +7,21 @@ import {
   useSuspenseQuery,
 } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { Building2, ClipboardList, LogOut, RefreshCw, UsersRound } from "lucide-react";
+import {
+  Building2,
+  ClipboardList,
+  Loader2,
+  LogOut,
+  RefreshCw,
+  UserPlus,
+  UsersRound,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Logo } from "@/components/agil";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { CampoSenha } from "@/components/layout/CampoSenha";
 import {
   Select,
   SelectContent,
@@ -20,6 +31,7 @@ import {
 } from "@/components/ui/select";
 import {
   atribuirLeadGlobalBanco,
+  criarAcessoEscritorioMaster,
   listarLeadsGlobaisBanco,
   listarLeadsMasterBanco,
   listarMembros,
@@ -84,7 +96,22 @@ function PainelMaster() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [pagina, setPagina] = useState(0);
+  const [emailNovo, setEmailNovo] = useState("");
+  const [senhaInicial, setSenhaInicial] = useState("");
   const { data: leads } = useQuery(qLeads(pagina));
+  const criarAcesso = useMutation({
+    mutationFn: () => criarAcessoEscritorioMaster(emailNovo, senhaInicial),
+    onSuccess: () => {
+      setEmailNovo("");
+      setSenhaInicial("");
+      toast.success(
+        "Acesso criado. No primeiro login, o usuário deverá trocar a senha e completar o cadastro do escritório.",
+      );
+    },
+    onError: (erro) => {
+      toast.error(erro instanceof Error ? erro.message : "Não foi possível criar o acesso.");
+    },
+  });
   if (!sessao?.administradorSistema) return null;
 
   const abrirEscritorio = async (id: string) => {
@@ -150,6 +177,65 @@ function PainelMaster() {
           ))}
         </section>
 
+        <section className="rounded-2xl border bg-card p-5">
+          <div className="flex items-start gap-3">
+            <UserPlus className="mt-1 size-5 shrink-0 text-secondary" />
+            <div>
+              <h2 className="text-lg font-semibold">Criar acesso de escritório</h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Crie o login e a senha inicial. No primeiro acesso, a pessoa trocará a senha e
+                preencherá os dados completos do escritório e do responsável.
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                A senha não é enviada automaticamente; compartilhe-a por um canal seguro.
+              </p>
+            </div>
+          </div>
+          <form
+            className="mt-5 grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end"
+            onSubmit={(evento) => {
+              evento.preventDefault();
+              criarAcesso.mutate();
+            }}
+          >
+            <div className="space-y-1.5">
+              <Label htmlFor="master-email-escritorio">E-mail de login</Label>
+              <Input
+                id="master-email-escritorio"
+                type="email"
+                autoComplete="off"
+                required
+                value={emailNovo}
+                onChange={(evento) => setEmailNovo(evento.target.value)}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="master-senha-escritorio">Senha inicial (mínimo 10 caracteres)</Label>
+              <CampoSenha
+                id="master-senha-escritorio"
+                autoComplete="new-password"
+                minLength={10}
+                maxLength={128}
+                required
+                value={senhaInicial}
+                onChange={(evento) => setSenhaInicial(evento.target.value)}
+              />
+            </div>
+            <Button
+              type="submit"
+              disabled={
+                !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(emailNovo.trim()) ||
+                senhaInicial.length < 10 ||
+                senhaInicial.length > 128 ||
+                criarAcesso.isPending
+              }
+            >
+              {criarAcesso.isPending && <Loader2 className="animate-spin" />}
+              Criar acesso
+            </Button>
+          </form>
+        </section>
+
         <section className="grid gap-6 xl:grid-cols-[1.4fr_0.8fr]">
           <div className="rounded-2xl border bg-card p-5">
             <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
@@ -187,8 +273,8 @@ function PainelMaster() {
             </p>
             {resumo.escritorios.length === 0 ? (
               <div className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">
-                Nenhum escritório cadastrado. Cadastre o primeiro escritório pelo fluxo normal de
-                primeiro acesso; ele aparecerá aqui.
+                Crie um acesso acima. O escritório aparecerá aqui depois que concluir o cadastro
+                inicial.
               </div>
             ) : (
               <ul className="space-y-2">

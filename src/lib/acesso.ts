@@ -21,7 +21,7 @@ export type DestinoAcesso =
 /** Para onde o usuário precisa ir antes de entrar no sistema (null = pode entrar). */
 export function destinoAcesso(e: EstadoAcesso): DestinoAcesso {
   if (!e.logado) return "/login";
-  if (e.administradorSistema && e.exigeTrocaSenha) return "/redefinir-senha";
+  if (e.exigeTrocaSenha) return "/redefinir-senha";
   if (e.temFator && e.aal !== "aal2") return "/login/2fa";
   if (e.administradorSistema && !e.temFator) return "/login/configurar-2fa";
   if (e.administradorSistema && !e.papel) return "/master";

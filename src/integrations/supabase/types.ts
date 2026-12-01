@@ -315,6 +315,7 @@ export type Database = {
           crc: string | null;
           criado_em: string;
           email: string;
+          exige_troca_senha: boolean;
           nome: string;
           user_id: string;
         };
@@ -322,6 +323,7 @@ export type Database = {
           crc?: string | null;
           criado_em?: string;
           email: string;
+          exige_troca_senha?: boolean;
           nome?: string;
           user_id: string;
         };
@@ -329,6 +331,7 @@ export type Database = {
           crc?: string | null;
           criado_em?: string;
           email?: string;
+          exige_troca_senha?: boolean;
           nome?: string;
           user_id?: string;
         };
@@ -1106,6 +1109,19 @@ export type Database = {
           p_cnpj: string;
           p_nome: string;
           p_uf?: string;
+        };
+        Returns: string;
+      };
+      completar_cadastro_escritorio: {
+        Args: {
+          p_cidade: string;
+          p_cnpj: string;
+          p_crc?: string | null;
+          p_email: string;
+          p_nome: string;
+          p_nome_usuario: string;
+          p_telefone: string;
+          p_uf: string;
         };
         Returns: string;
       };

@@ -17,6 +17,9 @@ verify_jwt = false
 [functions.master-trocar-senha]
 verify_jwt = true
 
+[functions.master-criar-escritorio]
+verify_jwt = true
+
 [functions.lead-captura]
 verify_jwt = false
 

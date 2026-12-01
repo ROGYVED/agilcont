@@ -29,6 +29,14 @@ describe("destino após login", () => {
         papel: null,
       }),
     ).toBe("/redefinir-senha"));
+  it("acesso de escritório provisionado troca a senha antes do primeiro cadastro", () =>
+    expect(
+      destinoAcesso({
+        ...base,
+        exigeTrocaSenha: true,
+        papel: null,
+      }),
+    ).toBe("/redefinir-senha"));
   it("master configura 2FA mesmo sem escritório", () =>
     expect(
       destinoAcesso({

@@ -7,6 +7,7 @@
 - Executar `banco/06_master_global.sql` e, em seguida, `banco/07_captacao_leads.sql`; a migração equivalente do CRM está em `drizzle/migrations/0004_captacao_leads.sql`.
 - Executar `banco/08_captacao_global.sql` e depois `banco/09_producao_captacao_whatsapp.sql`; as equivalentes Drizzle são `drizzle/migrations/0005_captacao_global.sql` e `drizzle/migrations/0006_producao_captacao_whatsapp.sql`. Validar os casos de isolamento, limitação de requisições, conversão e reserva de mensagem em `banco/03_teste_seguranca.sql`.
 - Executar `banco/10_captacao_preparacao_automatica.sql`; a migração equivalente está em `drizzle/migrations/0007_captacao_preparacao_automatica.sql`.
+- Executar `banco/11_master_provisionamento_escritorio.sql`; a migração equivalente está em `drizzle/migrations/0008_master_provisionamento_escritorio.sql`.
 - A migração 09 agenda o expurgo diário pelo `pg_cron`. Após aplicá-la, confirme em `cron.job` que `agilconte-expurgo-leads` está ativo. A função apaga leads não convertidos após 90 dias e hashes de limite antigos; não pode ser chamada pelo navegador.
 - A captação pública limita cada origem a cinco tentativas a cada 15 minutos. O IP não é armazenado em claro: a função grava somente um hash com chave de servidor e o expurgo remove essas chaves em até dois dias.
 - Antes do piloto, confirme no gateway Supabase que `cf-connecting-ip`/`x-real-ip` são sobrescritos pelo proxy ou que o último item de `x-forwarded-for` é o endereço do cliente; o limite depende desse cabeçalho confiável.
@@ -26,7 +27,7 @@ Nunca colocar `service_role` no front-end. Secrets esperados:
 
 - `SUPABASE_URL`
 - `SUPABASE_ANON_KEY`
-- `SUPABASE_SERVICE_ROLE_KEY` apenas nas funções de servidor que precisam de acesso administrativo, incluindo `lead-captura`; nunca no navegador
+- `SUPABASE_SERVICE_ROLE_KEY` apenas nas funções de servidor que precisam de acesso administrativo, incluindo `lead-captura`, `master-criar-escritorio` e `master-trocar-senha`; nunca no navegador
 - `UAZAPI_SERVER_URL` e `UAZAPI_INSTANCE_TOKEN` apenas nos secrets do Supabase para `lead-whatsapp`; nunca em variáveis `VITE_*`
 - Nenhuma chave de provedor de IA é necessária nesta versão. Não configure um provedor até definir e aprovar a política de privacidade para envio de dados fiscais.
 
@@ -50,6 +51,15 @@ Não configurar chaves privadas no `.env` do navegador. A função `lead-whatsap
 7. Se ainda não houver escritórios, o master entra em uma tela global vazia e não precisa criar escritório nem cadastrar empresa para acessar a conta.
 
 Não definir nem enviar uma senha temporária por mensagem. A service-role key nunca deve ser usada no navegador ou compartilhada com o usuário.
+
+## Provisionar escritórios pelo painel master
+
+1. Aplicar `banco/11_master_provisionamento_escritorio.sql` no SQL Editor de produção.
+2. Implantar `master-criar-escritorio` e `master-trocar-senha` com verificação JWT habilitada.
+3. No painel `/master`, criar o acesso com e-mail e senha inicial. A senha não é enviada pelo sistema; compartilhe-a por um canal seguro.
+4. No primeiro login, o usuário deve definir uma nova senha e preencher os dados do escritório e do responsável. O escritório é criado somente após a conclusão do formulário.
+
+O endpoint de criação só permite operação ao master com 2FA concluído. A senha inicial é armazenada apenas pelo Supabase Auth; o formulário e o endpoint não a persistem nem a registram em logs.
 
 ## Deploy
 
