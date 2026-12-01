@@ -50,7 +50,7 @@ import {
 import type { Membro, Papel } from "@/services";
 import { rotulosPapel, usePapel, useSessao } from "@/contexts/papel";
 import { mensagemErro } from "@/lib/acesso";
-import { formatarDataHora } from "@/lib/formatos";
+import { apenasDigitos, formatarDataHora, mascararTelefone } from "@/lib/formatos";
 import { meta } from "@/lib/meta";
 
 const qEsc = (id: string) =>
@@ -125,7 +125,7 @@ function AbaEscritorio() {
     cidade: esc.cidade ?? "",
     uf: esc.uf ?? "",
     email: esc.email ?? "",
-    telefone: esc.telefone ?? "",
+    telefone: mascararTelefone(esc.telefone ?? ""),
     cor_relatorio: esc.cor_relatorio,
   });
   const [salvando, setSalvando] = useState(false);
@@ -147,8 +147,8 @@ function AbaEscritorio() {
         nome: v.nome.trim(),
         cidade: v.cidade.trim() || null,
         uf: v.uf.trim() || null,
-        email: v.email.trim() || null,
-        telefone: v.telefone.trim() || null,
+        email: v.email.trim().toLowerCase() || null,
+        telefone: apenasDigitos(v.telefone) || null,
         cor_relatorio: v.cor_relatorio,
       });
       await Promise.all([

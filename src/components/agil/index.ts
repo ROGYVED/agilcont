@@ -3,6 +3,7 @@ export * from "./CartaoVidro";
 export * from "./Badges";
 export * from "./Valores";
 export * from "./CNPJ";
+export * from "./CampoMoeda";
 export * from "./Avisos";
 export * from "./PendenciaItem";
 export * from "./LinhaDoTempo";

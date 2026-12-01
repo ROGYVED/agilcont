@@ -11,6 +11,7 @@ import { qSessao } from "@/contexts/papel";
 import { completarCadastroEscritorio, destinoDaSessao, sair } from "@/services";
 import { useSeguirAcesso } from "@/hooks/use-seguir-acesso";
 import { mensagemErro } from "@/lib/acesso";
+import { validarTelefone } from "@/lib/formatos";
 import { meta } from "@/lib/meta";
 
 export const Route = createFileRoute("/primeiro-acesso")({
@@ -45,8 +46,7 @@ function PrimeiroAcesso() {
     cidade.trim().length >= 2 &&
     /^[A-Za-z]{2}$/.test(uf) &&
     /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim()) &&
-    telefone.replace(/\D/g, "").length >= 10 &&
-    telefone.replace(/\D/g, "").length <= 13 &&
+    validarTelefone(telefone) &&
     nomeUsuario.trim().length >= 2;
   if (sessao?.administradorSistema) {
     return (

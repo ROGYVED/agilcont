@@ -60,7 +60,7 @@ export async function enviarLeadPublico(entrada: LeadPublicoEntrada) {
       acao: "capturar",
       ...(entrada.slug ? { slug: entrada.slug } : {}),
       nomeContato: entrada.nomeContato.trim(),
-      email: entrada.email.trim(),
+      email: entrada.email.trim().toLowerCase(),
       telefone: apenasDigitos(entrada.telefone),
       cnpj: apenasDigitos(entrada.cnpj),
       faturamentoDeclarado: entrada.faturamentoDeclarado,

@@ -20,6 +20,7 @@ import {
 import {
   CabecalhoPagina,
   CampoCNPJ,
+  CampoMoeda,
   CartaoVidro,
   CNPJ,
   ErroRota,
@@ -35,7 +36,7 @@ import {
 } from "@/services";
 import { qSessao, usePapel, useSessao } from "@/contexts/papel";
 import { apenasDigitos } from "@/lib/formatos";
-import { lerMoeda, mascararMoeda } from "@/lib/moeda-campo";
+import { lerMoeda } from "@/lib/moeda-campo";
 import { meta } from "@/lib/meta";
 import { cn } from "@/lib/utils";
 
@@ -359,26 +360,19 @@ function NovoDiagnostico() {
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-1.5 sm:col-span-2">
                   <Label htmlFor="valor">Faturamento declarado (12 meses)</Label>
-                  <div className="relative">
-                    <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">
-                      R$
-                    </span>
-                    <Controller
-                      control={control}
-                      name="valor"
-                      render={({ field }) => (
-                        <Input
-                          id="valor"
-                          inputMode="numeric"
-                          className="tabular pl-9"
-                          placeholder="0,00"
-                          value={field.value}
-                          onChange={(e) => field.onChange(mascararMoeda(e.target.value))}
-                          aria-invalid={!!errors.valor}
-                        />
-                      )}
-                    />
-                  </div>
+                  <Controller
+                    control={control}
+                    name="valor"
+                    render={({ field }) => (
+                      <CampoMoeda
+                        id="valor"
+                        placeholder="0,00"
+                        value={field.value}
+                        onChange={field.onChange}
+                        aria-invalid={!!errors.valor}
+                      />
+                    )}
+                  />
                   <Erro msg={errors.valor?.message} />
                 </div>
                 <div className="space-y-1.5">
@@ -439,25 +433,18 @@ function NovoDiagnostico() {
                   </div>
                   <div className="space-y-1.5">
                     <Label htmlFor="nd">Faturamento não declarado estimado (12 meses)</Label>
-                    <div className="relative">
-                      <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">
-                        R$
-                      </span>
-                      <Controller
-                        control={control}
-                        name="naoDeclarado"
-                        render={({ field }) => (
-                          <Input
-                            id="nd"
-                            inputMode="numeric"
-                            className="tabular pl-9"
-                            placeholder="Deixe em branco se não houver"
-                            value={field.value}
-                            onChange={(e) => field.onChange(mascararMoeda(e.target.value))}
-                          />
-                        )}
-                      />
-                    </div>
+                    <Controller
+                      control={control}
+                      name="naoDeclarado"
+                      render={({ field }) => (
+                        <CampoMoeda
+                          id="nd"
+                          placeholder="Deixe em branco se não houver"
+                          value={field.value}
+                          onChange={field.onChange}
+                        />
+                      )}
+                    />
                   </div>
                 </div>
               ) : (

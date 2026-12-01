@@ -9,7 +9,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { toast } from "sonner";
-import { Logo, CampoCNPJ, estadoCNPJ } from "@/components/agil";
+import { Logo, CampoCNPJ, CampoMoeda, estadoCNPJ } from "@/components/agil";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -23,6 +23,8 @@ import {
 } from "@/components/ui/select";
 import { enviarLeadPublico, type LeadPublicoEntrada } from "@/services";
 import { meta } from "@/lib/meta";
+import { lerMoeda } from "@/lib/moeda-campo";
+import { validarTelefone } from "@/lib/formatos";
 
 export const Route = createFileRoute("/diagnostico")({
   ssr: false,
@@ -48,6 +50,7 @@ function periodoPadrao() {
 function DiagnosticoPublico() {
   const periodo = periodoPadrao();
   const [cnpj, setCnpj] = useState("");
+  const [faturamento, setFaturamento] = useState("");
   const [regimeAtual, setRegimeAtual] = useState<LeadPublicoEntrada["regimeAtual"]>("nao_sei");
   const [consentiuContato, setConsentiuContato] = useState(false);
   const [enviando, setEnviando] = useState(false);
@@ -63,15 +66,25 @@ function DiagnosticoPublico() {
       setErro("Informe um CNPJ válido.");
       return;
     }
+    const telefone = String(form.get("telefone") ?? "");
+    if (!validarTelefone(telefone)) {
+      setErro("Informe um telefone com DDD válido.");
+      return;
+    }
+    const faturamentoDeclarado = lerMoeda(String(form.get("faturamentoDeclarado") ?? ""));
+    if (faturamentoDeclarado <= 0 || faturamentoDeclarado > 999_999_999_999.99) {
+      setErro("Informe um faturamento válido entre R$ 0,01 e R$ 999.999.999.999,99.");
+      return;
+    }
 
     setEnviando(true);
     try {
       await enviarLeadPublico({
         nomeContato: String(form.get("nomeContato") ?? ""),
         email: String(form.get("email") ?? ""),
-        telefone: String(form.get("telefone") ?? ""),
+        telefone,
         cnpj,
-        faturamentoDeclarado: Number(form.get("faturamentoDeclarado")),
+        faturamentoDeclarado,
         periodoInicio: String(form.get("periodoInicio") ?? ""),
         periodoFim: String(form.get("periodoFim") ?? ""),
         regimeAtual,
@@ -197,7 +210,6 @@ function DiagnosticoPublico() {
                       type="tel"
                       autoComplete="tel"
                       inputMode="tel"
-                      minLength={10}
                       maxLength={20}
                       required
                       placeholder="(11) 99999-9999"
@@ -231,16 +243,13 @@ function DiagnosticoPublico() {
                       <Label htmlFor="faturamentoDeclarado">
                         Faturamento aproximado nos últimos 12 meses (R$)
                       </Label>
-                      <Input
+                      <CampoMoeda
                         id="faturamentoDeclarado"
                         name="faturamentoDeclarado"
-                        type="number"
-                        inputMode="decimal"
-                        min="0.01"
-                        max="999999999999.99"
-                        step="0.01"
+                        value={faturamento}
+                        onChange={setFaturamento}
                         required
-                        placeholder="Ex.: 850000"
+                        placeholder="0,00"
                       />
                     </div>
                     <div className="space-y-2">

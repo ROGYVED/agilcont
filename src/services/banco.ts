@@ -146,7 +146,10 @@ export function limparEscritorioSessao() {
 }
 
 export async function entrar(email: string, senha: string) {
-  const { error } = await supabase.auth.signInWithPassword({ email, password: senha });
+  const { error } = await supabase.auth.signInWithPassword({
+    email: email.trim().toLowerCase(),
+    password: senha,
+  });
   if (error) throw error;
 }
 export async function sair() {
@@ -155,14 +158,14 @@ export async function sair() {
 
 export async function cadastrar(nome: string, email: string, senha: string, voltarPara?: string) {
   const { error } = await supabase.auth.signUp({
-    email,
+    email: email.trim().toLowerCase(),
     password: senha,
     options: { data: { nome }, emailRedirectTo: window.location.origin + (voltarPara ?? "/login") },
   });
   if (error) throw error;
 }
 export async function pedirRedefinicao(email: string) {
-  await supabase.auth.resetPasswordForEmail(email, {
+  await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
     redirectTo: `${window.location.origin}/redefinir-senha`,
   });
 }
@@ -257,8 +260,8 @@ export async function completarCadastroEscritorio(dados: {
       p_cnpj: apenasDigitos(dados.cnpj),
       p_cidade: dados.cidade,
       p_uf: dados.uf,
-      p_email: dados.email,
-      p_telefone: dados.telefone,
+      p_email: dados.email.trim().toLowerCase(),
+      p_telefone: apenasDigitos(dados.telefone),
       p_nome_usuario: dados.nomeUsuario,
       p_crc: dados.crc || null,
     }),
@@ -286,7 +289,16 @@ export async function salvarEscritorio(
   id: string,
   v: Pick<EscritorioBanco, "nome" | "cidade" | "uf" | "email" | "telefone" | "cor_relatorio">,
 ) {
-  semErro(await supabase.from("escritorios").update(v).eq("id", id));
+  semErro(
+    await supabase
+      .from("escritorios")
+      .update({
+        ...v,
+        email: v.email?.trim().toLowerCase() || null,
+        telefone: v.telefone ? apenasDigitos(v.telefone) || null : null,
+      })
+      .eq("id", id),
+  );
 }
 export async function salvarPerfil(userId: string, nome: string, crc: string | null) {
   semErro(await supabase.from("perfis").update({ nome, crc }).eq("user_id", userId));
@@ -352,7 +364,7 @@ export async function criarConvite(escritorioId: string, email: string, papel: P
   return ok(
     await supabase.rpc("criar_convite", {
       p_escritorio: escritorioId,
-      p_email: email,
+      p_email: email.trim().toLowerCase(),
       p_papel: papel,
     }),
   );

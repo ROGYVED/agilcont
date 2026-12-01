@@ -10,7 +10,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { toast } from "sonner";
-import { Logo } from "@/components/agil";
+import { CampoCNPJ, CampoMoeda, Logo, estadoCNPJ } from "@/components/agil";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -24,6 +24,8 @@ import {
 } from "@/components/ui/select";
 import { obterLandingPublica, enviarLeadPublico, type LeadPublicoEntrada } from "@/services";
 import { meta } from "@/lib/meta";
+import { lerMoeda } from "@/lib/moeda-campo";
+import { validarTelefone } from "@/lib/formatos";
 
 const qLanding = (slug: string) =>
   queryOptions({
@@ -77,6 +79,8 @@ function PaginaCaptacao() {
   const { slug } = Route.useParams();
   const { data: escritorio } = useSuspenseQuery(qLanding(slug));
   const periodo = periodoPadrao();
+  const [cnpj, setCnpj] = useState("");
+  const [faturamento, setFaturamento] = useState("");
   const [regimeAtual, setRegimeAtual] = useState<LeadPublicoEntrada["regimeAtual"]>("nao_sei");
   const [consentiuContato, setConsentiuContato] = useState(false);
   const [enviando, setEnviando] = useState(false);
@@ -88,13 +92,27 @@ function PaginaCaptacao() {
     evento.preventDefault();
     setErro("");
     const form = new FormData(evento.currentTarget);
+    if (estadoCNPJ(cnpj) !== "valido") {
+      setErro("Informe um CNPJ válido.");
+      return;
+    }
+    const telefone = String(form.get("telefone") ?? "");
+    if (!validarTelefone(telefone)) {
+      setErro("Informe um telefone com DDD válido.");
+      return;
+    }
+    const faturamentoDeclarado = lerMoeda(String(form.get("faturamentoDeclarado") ?? ""));
+    if (faturamentoDeclarado <= 0 || faturamentoDeclarado > 999_999_999_999.99) {
+      setErro("Informe um faturamento válido entre R$ 0,01 e R$ 999.999.999.999,99.");
+      return;
+    }
     const entrada: LeadPublicoEntrada = {
       slug,
       nomeContato: String(form.get("nomeContato") ?? ""),
       email: String(form.get("email") ?? ""),
-      telefone: String(form.get("telefone") ?? ""),
-      cnpj: String(form.get("cnpj") ?? ""),
-      faturamentoDeclarado: Number(form.get("faturamentoDeclarado")),
+      telefone,
+      cnpj,
+      faturamentoDeclarado,
       periodoInicio: String(form.get("periodoInicio") ?? ""),
       periodoFim: String(form.get("periodoFim") ?? ""),
       regimeAtual,
@@ -246,7 +264,6 @@ function PaginaCaptacao() {
                       type="tel"
                       autoComplete="tel"
                       inputMode="tel"
-                      minLength={10}
                       maxLength={20}
                       required
                       placeholder="(11) 99999-9999"
@@ -254,13 +271,12 @@ function PaginaCaptacao() {
                   </div>
                   <div className="space-y-2 sm:col-span-2">
                     <Label htmlFor="cnpj">CNPJ da empresa</Label>
-                    <Input
+                    <CampoCNPJ
                       id="cnpj"
                       name="cnpj"
-                      inputMode="numeric"
+                      value={cnpj}
+                      onChange={setCnpj}
                       autoComplete="off"
-                      minLength={14}
-                      maxLength={18}
                       required
                       placeholder="00.000.000/0000-00"
                     />
@@ -281,16 +297,13 @@ function PaginaCaptacao() {
                       <Label htmlFor="faturamentoDeclarado">
                         Faturamento aproximado nos últimos 12 meses (R$)
                       </Label>
-                      <Input
+                      <CampoMoeda
                         id="faturamentoDeclarado"
                         name="faturamentoDeclarado"
-                        type="number"
-                        inputMode="decimal"
-                        min="0.01"
-                        max="999999999999.99"
-                        step="0.01"
+                        value={faturamento}
+                        onChange={setFaturamento}
                         required
-                        placeholder="Ex.: 850000"
+                        placeholder="0,00"
                       />
                     </div>
                     <div className="space-y-2">

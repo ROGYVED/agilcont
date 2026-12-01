@@ -23,6 +23,29 @@ export const formatarDataHora = (iso: string) => {
 
 export const apenasDigitos = (s: string) => s.replace(/\D/g, "");
 
+export function mascararTelefone(valor: string) {
+  const entrada = apenasDigitos(valor);
+  const internacional = entrada.startsWith("55") && entrada.length > 11;
+  const digitos = entrada.slice(0, internacional ? 13 : 11);
+  const nacional = internacional ? digitos.slice(2) : digitos;
+  const ddd = nacional.slice(0, 2);
+  const numero = nacional.slice(2);
+  const prefixo = internacional ? "+55 " : "";
+
+  if (!ddd) return prefixo;
+  if (ddd.length < 2) return `${prefixo}(${ddd}`;
+  if (!numero) return `${prefixo}(${ddd})`;
+  if (nacional.length <= 6) return `${prefixo}(${ddd}) ${numero}`;
+
+  const tamanhoLocal = nacional.length === 11 ? 5 : 4;
+  return `${prefixo}(${ddd}) ${numero.slice(0, tamanhoLocal)}-${numero.slice(tamanhoLocal)}`;
+}
+
+export function validarTelefone(valor: string) {
+  const tamanho = apenasDigitos(valor).length;
+  return tamanho >= 10 && tamanho <= 13;
+}
+
 export function mascararCNPJ(valor: string) {
   const d = apenasDigitos(valor).slice(0, 14);
   return d
