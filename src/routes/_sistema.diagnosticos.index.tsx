@@ -46,7 +46,7 @@ export const Route = createFileRoute("/_sistema/diagnosticos/")({
   head: () =>
     meta(
       "Diagnósticos",
-      "Diagnósticos do escritório com status e versão; cálculos permanecem inconclusivos até a validação dos dados e das regras.",
+      "Diagnósticos do escritório com status, estimativas parciais e revisão do contador.",
     ),
   loader: async ({ context }) => {
     const sessao = await context.queryClient.ensureQueryData(qSessao);
@@ -76,7 +76,7 @@ const status: TStatus[] = [
 function Resumo({ d }: { d: DiagnosticoFiscal }) {
   if (d.status !== "calculado")
     return <span className="text-sm text-muted-foreground">Ainda não calculado</span>;
-  return <span className="text-sm text-muted-foreground">Pré-cálculo inconclusivo</span>;
+  return <span className="text-sm text-muted-foreground">Pré-cálculo parcial</span>;
 }
 
 function Diagnosticos() {
@@ -113,7 +113,7 @@ function Diagnosticos() {
     <div>
       <CabecalhoPagina
         titulo="Diagnósticos"
-        descricao="Os cálculos permanecem inconclusivos até haver dados completos e regras fiscais aprovadas."
+        descricao="O Simples pode exibir uma estimativa parcial após validação dos dados e da regra fiscal."
         acoes={
           permissoes.podeEditar && (
             <Button asChild variant="assinatura">

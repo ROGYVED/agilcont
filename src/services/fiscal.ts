@@ -1,7 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import { obterEmpresaBanco, type EmpresaBanco } from "@/services/banco";
 import { apenasDigitos } from "@/lib/formatos";
-import { calcularTributacao, type DadosMotor, type RegraAprovada } from "@/lib/motor-tributario";
 import type { SituacaoCadastral } from "@/mocks";
 
 const erro = <T extends { data: unknown; error: unknown }>(r: T): NonNullable<T["data"]> => {
@@ -9,6 +8,8 @@ const erro = <T extends { data: unknown; error: unknown }>(r: T): NonNullable<T[
   if (r.data === null || r.data === undefined) throw new Error("Resposta vazia do banco.");
   return r.data as NonNullable<T["data"]>;
 };
+
+const ordemRegimes = ["simples", "mei", "presumido", "real"];
 
 export interface DiagnosticoFiscal {
   id: string;
@@ -51,6 +52,18 @@ export interface RelatorioDiagnosticoBanco {
     faltando: string[];
     riscos: string[];
   }>;
+  transicaoIbsCbs: {
+    baseTributavel: number | null;
+    cbsTeste: number | null;
+    ibsTeste: number | null;
+    totalBrutoTeste: number | null;
+    faltando: string[];
+    riscos: string[];
+    memoria: Array<{ etapa: string; descricao: string; regra: string; referencia: string }>;
+  } | null;
+  premissas: string[];
+  limitacoes: string[];
+  memoria: Array<{ etapa: string; descricao: string; regra: string; referencia: string }>;
   ultimaAprovacao: {
     decisao: string;
     comentario: string | null;
@@ -80,9 +93,10 @@ export async function obterRelatorioDiagnosticoBanco(
       .order("criado_em"),
     supabase
       .from("calculos")
-      .select("id")
+      .select("id,resultado")
       .eq("escritorio_id", escritorioId)
       .eq("diagnostico_id", diagnosticoId)
+      .eq("versao", diagnostico.versaoAtual)
       .order("criado_em", { ascending: false })
       .limit(1)
       .maybeSingle(),
@@ -104,11 +118,60 @@ export async function obterRelatorioDiagnosticoBanco(
   const comparacoesResult = calculoResult.data
     ? await supabase
         .from("comparacoes")
-        .select("regime,resultado,faltando,riscos")
+        .select(
+          "regime,resultado,tributos_mensais,tributos_anuais,aliquota_efetiva,faltando,riscos",
+        )
         .eq("escritorio_id", escritorioId)
         .eq("calculo_id", calculoResult.data.id)
     : null;
   if (comparacoesResult?.error) throw comparacoesResult.error;
+
+  const resultadoMotor = calculoResult.data?.resultado;
+  const resultadoMotorObj = isRecord(resultadoMotor) ? resultadoMotor : {};
+  const textos = (valor: unknown) =>
+    Array.isArray(valor) && valor.every((item) => typeof item === "string") ? valor : [];
+  const dadosTransicao = isRecord(resultadoMotorObj["transicaoIbsCbs"])
+    ? resultadoMotorObj["transicaoIbsCbs"]
+    : null;
+  const memoriaTransicao = Array.isArray(dadosTransicao?.["memoria"])
+    ? dadosTransicao["memoria"].flatMap((item) =>
+        isRecord(item) &&
+        typeof item["etapa"] === "string" &&
+        typeof item["descricao"] === "string" &&
+        typeof item["regra"] === "string" &&
+        typeof item["referencia"] === "string"
+          ? [
+              {
+                etapa: item["etapa"],
+                descricao: item["descricao"],
+                regra: item["regra"],
+                referencia: item["referencia"],
+              },
+            ]
+          : [],
+      )
+    : [];
+  const memoria = Array.isArray(resultadoMotorObj["resultados"])
+    ? resultadoMotorObj["resultados"].flatMap((regime) => {
+        if (!isRecord(regime) || !Array.isArray(regime["memoria"])) return [];
+        return regime["memoria"].flatMap((item) =>
+          isRecord(item) &&
+          typeof item["etapa"] === "string" &&
+          typeof item["descricao"] === "string" &&
+          typeof item["regra"] === "string" &&
+          typeof item["referencia"] === "string"
+            ? [
+                {
+                  etapa: item["etapa"],
+                  descricao: item["descricao"],
+                  regra: item["regra"],
+                  referencia: item["referencia"],
+                },
+              ]
+            : [],
+        );
+      })
+    : [];
 
   return {
     diagnostico,
@@ -121,20 +184,39 @@ export async function obterRelatorioDiagnosticoBanco(
       origem: dado.origem,
       qualidade: dado.qualidade,
     })),
-    comparacoes: (comparacoesResult?.data ?? []).map((comparacao) => ({
-      regime: comparacao.regime,
-      resultado: "B",
-      tributosMensais: null,
-      tributosAnuais: null,
-      aliquotaEfetiva: null,
-      faltando: comparacao.faltando,
-      riscos: [
-        ...new Set([
-          ...comparacao.riscos,
-          "Motor fiscal completo ainda não disponível; sem conclusão numérica.",
-        ]),
-      ],
-    })),
+    comparacoes: (comparacoesResult?.data ?? [])
+      .map((comparacao) => ({
+        regime: comparacao.regime,
+        resultado: comparacao.resultado,
+        tributosMensais: comparacao.tributos_mensais,
+        tributosAnuais: comparacao.tributos_anuais,
+        aliquotaEfetiva: comparacao.aliquota_efetiva,
+        faltando: comparacao.faltando,
+        riscos: comparacao.riscos,
+      }))
+      .sort((a, b) => ordemRegimes.indexOf(a.regime) - ordemRegimes.indexOf(b.regime)),
+    transicaoIbsCbs: dadosTransicao
+      ? {
+          baseTributavel:
+            typeof dadosTransicao["baseTributavel"] === "number"
+              ? dadosTransicao["baseTributavel"]
+              : null,
+          cbsTeste:
+            typeof dadosTransicao["cbsTeste"] === "number" ? dadosTransicao["cbsTeste"] : null,
+          ibsTeste:
+            typeof dadosTransicao["ibsTeste"] === "number" ? dadosTransicao["ibsTeste"] : null,
+          totalBrutoTeste:
+            typeof dadosTransicao["totalBrutoTeste"] === "number"
+              ? dadosTransicao["totalBrutoTeste"]
+              : null,
+          faltando: textos(dadosTransicao["faltando"]),
+          riscos: textos(dadosTransicao["riscos"]),
+          memoria: memoriaTransicao,
+        }
+      : null,
+    premissas: textos(resultadoMotorObj["premissas"]),
+    limitacoes: textos(resultadoMotorObj["limitacoes"]),
+    memoria,
     ultimaAprovacao: aprovacaoResult.data
       ? {
           decisao: aprovacaoResult.data.decisao,
@@ -339,7 +421,7 @@ export async function listarDadosDiagnostico(
     .eq("escritorio_id", escritorioId)
     .eq("diagnostico_id", diagnosticoId);
   if (versao) q = q.eq("versao", versao);
-  const r = erro(await q.order("criado_em", { ascending: false }));
+  const r = erro(await q.order("criado_em", { ascending: true }));
   return r;
 }
 
@@ -406,124 +488,20 @@ export async function decidirRegraBanco(
   if (!r.data) throw new Error("Regra não encontrada ou não está disponível para revisão.");
 }
 
-export async function calcularDiagnosticoBanco(
-  escritorioId: string,
-  diagnosticoId: string,
-  userId: string,
-) {
-  const diag = await obterDiagnosticoBanco(escritorioId, diagnosticoId);
-  if (!diag) throw new Error("Diagnóstico não encontrado.");
-  const dadosLinhas = erro(
-    await supabase
-      .from("dados_informados")
-      .select("campo,valor,periodo,origem,qualidade")
-      .eq("escritorio_id", escritorioId)
-      .eq("diagnostico_id", diagnosticoId)
-      .eq("versao", diag.versaoAtual),
-  );
-
-  const valores = Object.fromEntries(dadosLinhas.map((d) => [d.campo, d.valor]));
-  const numeroOpcional = (valor: unknown) =>
-    typeof valor === "number" && Number.isFinite(valor) ? valor : undefined;
-  const faturamento12m = numeroOpcional(valores["faturamento12m"]);
-  const faturamentoNaoDeclarado = numeroOpcional(valores["faturamentoNaoDeclarado"]);
-  const folha12m = numeroOpcional(valores["folha12m"]);
-  const despesasOperacionais = numeroOpcional(valores["despesasOperacionais"]);
-  const receitaRevendaPercentual = numeroOpcional(valores["receitaRevendaPercentual"]);
-  if (faturamento12m === undefined) throw new Error("Faturamento de 12 meses ausente ou inválido.");
-  const entrada: DadosMotor = {
-    faturamento12m,
-    periodoApuracao: String(valores["periodoApuracao"] ?? ""),
-    ...(faturamentoNaoDeclarado === undefined ? {} : { faturamentoNaoDeclarado }),
-    ...(folha12m === undefined ? {} : { folha12m }),
-    ...(despesasOperacionais === undefined ? {} : { despesasOperacionais }),
-    ...(receitaRevendaPercentual === undefined ? {} : { receitaRevendaPercentual }),
-    ...(valores["anexo"] === undefined
-      ? {}
-      : { anexo: valores["anexo"] as NonNullable<DadosMotor["anexo"]> }),
-    ...(valores["atividade"] === undefined
-      ? {}
-      : { atividade: valores["atividade"] as NonNullable<DadosMotor["atividade"]> }),
-    ...(valores["situacaoCadastral"] === undefined
-      ? {}
-      : {
-          situacaoCadastral: valores["situacaoCadastral"] as NonNullable<
-            DadosMotor["situacaoCadastral"]
-          >,
-        }),
-    ...(typeof valores["optanteSimples"] !== "boolean"
-      ? {}
-      : { optanteSimples: valores["optanteSimples"] }),
-  };
-
-  const regrasLinhas = erro(
-    await supabase
-      .from("regras")
-      .select("nome,parametros,vigente_de,vigente_ate,status")
-      .eq("status", "aprovada"),
-  );
-  const regras: Record<string, RegraAprovada> = Object.fromEntries(
-    regrasLinhas.map((r) => [
-      r.nome,
-      {
-        formula: r.nome,
-        parametros: r.parametros as Record<string, number | string | boolean>,
-        vigenteDe: r.vigente_de,
-        ...(r.vigente_ate === null ? {} : { vigenteAte: r.vigente_ate }),
-        versao: 1,
-      },
-    ]),
-  );
-  const resultado = calcularTributacao(entrada, regras);
-
-  const calculo = erro(
-    await supabase
-      .from("calculos")
-      .insert({
-        escritorio_id: escritorioId,
-        diagnostico_id: diagnosticoId,
-        versao: diag.versaoAtual,
-        motor_versao: resultado.motorVersao,
-        entradas: entrada as never,
-        intermediarios: {},
-        memoria: resultado.resultados.flatMap((r) => r.memoria) as never,
-        resultado: resultado as never,
-        regras_versoes: regras as never,
-        hash: resultado.hash,
-        criado_por: userId,
-      })
-      .select("id")
-      .single(),
-  );
-
-  const comparacoes = await supabase.from("comparacoes").insert(
-    resultado.resultados.map((r) => ({
-      escritorio_id: escritorioId,
-      calculo_id: calculo.id,
-      regime: r.regime,
-      resultado: r.resultado,
-      tributos_mensais: r.tributosMensais ?? null,
-      tributos_anuais: r.tributosAnuais ?? null,
-      aliquota_efetiva: r.aliquotaEfetiva ?? null,
-      faltando: r.faltando,
-      riscos: r.riscos,
-      sensibilidade: resultado.sensibilidade as never,
-    })),
-  );
-  if (comparacoes.error) throw comparacoes.error;
-  const atualizacao = await supabase
-    .from("diagnosticos")
-    .update({ status: "calculado", versao_motor: resultado.motorVersao })
-    .eq("escritorio_id", escritorioId)
-    .eq("id", diagnosticoId);
-  if (atualizacao.error) throw atualizacao.error;
-  const evento = await supabase.rpc("registrar_evento", {
-    p_escritorio: escritorioId,
-    p_tipo: "calculo",
-    p_evento: "diagnostico.calculado",
+export async function calcularDiagnosticoBanco(escritorioId: string, diagnosticoId: string) {
+  const { data, error: erroCalculo } = await supabase.functions.invoke("diagnostico-calcular", {
+    body: { escritorio_id: escritorioId, diagnostico_id: diagnosticoId },
   });
-  if (evento.error) throw evento.error;
-  return resultado;
+  if (erroCalculo) {
+    if (erroCalculo.context instanceof Response) {
+      const resposta: unknown = await erroCalculo.context.clone().json();
+      if (isRecord(resposta) && typeof resposta["error"] === "string")
+        throw new Error(resposta["error"]);
+    }
+    throw erroCalculo;
+  }
+  if (!isRecord(data)) throw new Error("O serviço de cálculo retornou uma resposta inválida.");
+  return data;
 }
 
 export async function aprovarDiagnosticoBanco(

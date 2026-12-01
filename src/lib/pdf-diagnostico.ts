@@ -12,7 +12,9 @@ interface EntradaPDF {
   resultados: Array<{
     regime: string;
     resultado: "A" | "B" | "C";
+    tributosMensais?: number;
     tributosAnuais?: number;
+    aliquotaEfetiva?: number;
     faltando?: string[];
   }>;
 }
@@ -46,7 +48,18 @@ export function gerarPDFDiagnostico(e: EntradaPDF) {
   linha("Resumo dos regimes", 13, true);
   for (const r of e.resultados) {
     const valor = r.tributosAnuais === undefined ? "Inconclusivo" : formatarMoeda(r.tributosAnuais);
-    linha(`${r.regime.toUpperCase()} — ${r.resultado} — ${valor}`, 10, true);
+    const mensal =
+      r.tributosMensais === undefined
+        ? "mensal não disponível"
+        : `${formatarMoeda(r.tributosMensais)}/mês (média)`;
+    const aliquota =
+      r.aliquotaEfetiva === undefined
+        ? ""
+        : ` — alíquota efetiva ${r.aliquotaEfetiva.toLocaleString("pt-BR", {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2,
+          })}%`;
+    linha(`${r.regime.toUpperCase()} — ${r.resultado} — ${valor} — ${mensal}${aliquota}`, 10, true);
     if (r.faltando?.length) linha(`Faltando: ${r.faltando.join("; ")}`, 9);
   }
   y += 4;

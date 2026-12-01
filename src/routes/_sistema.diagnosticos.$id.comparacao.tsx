@@ -61,9 +61,15 @@ export const Route = createFileRoute("/_sistema/diagnosticos/$id/comparacao")({
 
 const nomesRegimes: Record<string, string> = {
   simples: "Simples Nacional",
+  mei: "Microempreendedor Individual (MEI)",
   presumido: "Lucro Presumido",
   real: "Lucro Real",
 };
+
+const formatarMoeda = (valor: number | null) =>
+  valor === null
+    ? "—"
+    : new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(valor);
 
 function Pagina() {
   const { id } = Route.useParams();
@@ -106,13 +112,47 @@ function Comparacao({ relatorio }: { relatorio: RelatorioDiagnosticoBanco }) {
       </div>
 
       <CartaoVidro className="space-y-2 border-warning/40">
-        <h2 className="font-semibold">Resultado não conclusivo</h2>
+        <h2 className="font-semibold">Estimativa parcial — revisão profissional necessária</h2>
         <p className="text-sm text-muted-foreground">
-          Os dados são reais e foram carregados do banco. O motor fiscal ainda não tem modelos
-          completos e regras validadas; por segurança, esta comparação não apresenta valores nem
-          recomenda um regime. Regras aprovadas disponíveis: {relatorio.regrasAprovadas}.
+          O Simples, o MEI, o Lucro Presumido e o Lucro Real podem exibir apenas estimativas
+          limitadas quando houver regras aprovadas e dados suficientes. Tributos locais,
+          previdenciários e a transição IBS/CBS não estão integralmente modelados. Nenhum resultado
+          recomenda um regime; valide dados e premissas com o contador responsável. Regras aprovadas
+          disponíveis: {relatorio.regrasAprovadas}.
         </p>
       </CartaoVidro>
+
+      {relatorio.transicaoIbsCbs && (
+        <CartaoVidro className="space-y-2">
+          <h2 className="font-semibold">Transição IBS/CBS — teste bruto 2026</h2>
+          <p className="text-sm text-muted-foreground">
+            Este valor informativo não representa imposto devido, não deve ser somado aos regimes e
+            não inclui créditos, compensações ou exceções.
+          </p>
+          {relatorio.transicaoIbsCbs.totalBrutoTeste === null ? (
+            <p className="text-sm">Inconclusivo: faltam regra aprovada e dados conferidos.</p>
+          ) : (
+            <div className="grid gap-2 text-sm sm:grid-cols-2">
+              <p>Base informada: {formatarMoeda(relatorio.transicaoIbsCbs.baseTributavel)}</p>
+              <p>CBS de teste: {formatarMoeda(relatorio.transicaoIbsCbs.cbsTeste)}</p>
+              <p>IBS de teste: {formatarMoeda(relatorio.transicaoIbsCbs.ibsTeste)}</p>
+              <p className="font-medium">
+                Valor bruto de teste: {formatarMoeda(relatorio.transicaoIbsCbs.totalBrutoTeste)}
+              </p>
+            </div>
+          )}
+          {relatorio.transicaoIbsCbs.faltando.length > 0 && (
+            <p className="text-sm text-muted-foreground">
+              Pendências: {relatorio.transicaoIbsCbs.faltando.join("; ")}
+            </p>
+          )}
+          {relatorio.transicaoIbsCbs.riscos.length > 0 && (
+            <p className="text-sm text-muted-foreground">
+              Atenção: {relatorio.transicaoIbsCbs.riscos.join("; ")}
+            </p>
+          )}
+        </CartaoVidro>
+      )}
 
       <CartaoVidro>
         <h2 className="mb-3 text-lg font-semibold">Regimes avaliados</h2>
@@ -136,6 +176,9 @@ function Comparacao({ relatorio }: { relatorio: RelatorioDiagnosticoBanco }) {
                 <TableRow>
                   <TableHead>Regime</TableHead>
                   <TableHead>Resultado</TableHead>
+                  <TableHead>Estimativa mensal (média)</TableHead>
+                  <TableHead>Estimativa anualizada</TableHead>
+                  <TableHead>Alíquota efetiva</TableHead>
                   <TableHead>Dados faltantes</TableHead>
                   <TableHead>Pontos de atenção</TableHead>
                 </TableRow>
@@ -149,6 +192,16 @@ function Comparacao({ relatorio }: { relatorio: RelatorioDiagnosticoBanco }) {
                         resultado={comparacao.resultado as "A" | "B" | "C"}
                         compacto
                       />
+                    </TableCell>
+                    <TableCell>{formatarMoeda(comparacao.tributosMensais)}</TableCell>
+                    <TableCell>{formatarMoeda(comparacao.tributosAnuais)}</TableCell>
+                    <TableCell>
+                      {comparacao.aliquotaEfetiva === null
+                        ? "—"
+                        : `${comparacao.aliquotaEfetiva.toLocaleString("pt-BR", {
+                            minimumFractionDigits: 2,
+                            maximumFractionDigits: 2,
+                          })}%`}
                     </TableCell>
                     <TableCell>
                       {comparacao.faltando.length

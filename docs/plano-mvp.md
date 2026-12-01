@@ -15,6 +15,8 @@
 
 > Este plano separa **decisões tomadas**, **recomendações** e **pendências**. Nenhuma alíquota, limite ou regra tributária está escrita aqui de propósito: elas entram no sistema como dados versionados, com fonte legal e aprovação (seção 7).
 
+> **Estado do motor (01/12/2026):** a versão 1.4.0 está publicada no site e na Edge Function de produção. As regras de Simples, Lucro Presumido, MEI, Lucro Real e IBS/CBS estão no banco de produção como propostas, sem aprovação automática. Nenhum modelo está pronto para recomendação: tributos locais/previdenciários, créditos e compensações da transição seguem pendentes, e cada regra precisa de revisão e aprovação do contador.
+
 ---
 
 ## 1. Decisões já tomadas
@@ -215,7 +217,17 @@ flowchart TB
 - A forma de calcular (ex.: alíquota efetiva do Simples) é código do motor, versionado e testado.
 - Alíquotas, faixas, parcelas a deduzir, percentuais de presunção, limites e vigências são **dados** na base de regras, aprovados pelo revisor.
 
-### 6.3 Processos demorados
+### 6.3 Etapas do motor tributário
+
+A versão 1.1.0, publicada em produção, calcula uma estimativa do DAS do Simples Nacional pelos Anexos I a V e Fator R. O cálculo exige situação cadastral ativa, confirmação de que a empresa não é MEI, atividade permitida, anexo e ausência de receitas com segregação especial. Faturamento não declarado, dados ausentes, regra não aprovada ou receita acima do sublimite conservador mantêm o resultado inconclusivo. Anexo IV alerta que a contribuição previdenciária patronal é apurada fora do DAS.
+
+O valor anual é anualizado pelo RBT12 e o valor mensal é sua média; não é uma guia PGDAS-D nem recomendação de regime. A regra seedada em produção permanece como proposta até revisão profissional.
+
+A versão 1.2.0 adiciona um subtotal federal do Lucro Presumido (IRPJ, adicional, CSLL, PIS e COFINS) para categorias gerais confirmadas pelo contador. A versão 1.3.0 adiciona DAS-MEI estimado e subtotal federal do Lucro Real com bases e créditos informados pelo contador. A versão 1.4.0, publicada em produção, apresenta separadamente o valor bruto de teste IBS/CBS para 2026, sem afirmar que seja imposto devido ou somá-lo aos regimes. Não apura LALUR/LACS, valida créditos, calcula ISS/ICMS, contribuição previdenciária patronal, IPI, receitas especiais, créditos ou compensações da transição; os resultados seguem inconclusivos e não representam carga tributária total.
+
+As migrações 13–15 foram aplicadas em produção; as regras permanecem com status `proposta`. Não há escolha automática do melhor regime enquanto qualquer regime candidato tiver dados ou componentes tributários essenciais pendentes.
+
+### 6.4 Processos demorados
 
 Sem Redis no MVP. Relatórios em PDF e chamadas de IA longas usam uma tabela `jobs` (status, progresso, tentativas, erro) consultada pela tela.
 

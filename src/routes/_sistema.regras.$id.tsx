@@ -45,6 +45,22 @@ function jsonBonito(valor: Json) {
   return JSON.stringify(valor, null, 2);
 }
 
+function referenciasComplementares(parametros: Json) {
+  if (typeof parametros !== "object" || parametros === null || Array.isArray(parametros)) return [];
+  const referencias = parametros["referencias"];
+  if (!Array.isArray(referencias)) return [];
+  return referencias.flatMap((referencia) => {
+    if (typeof referencia !== "object" || referencia === null || Array.isArray(referencia))
+      return [];
+    const norma = referencia["norma"];
+    const url = referencia["url"];
+    const artigos = referencia["artigos"] ?? referencia["artigo"];
+    if (typeof norma !== "string" || typeof url !== "string" || !url.startsWith("https://"))
+      return [];
+    return [{ norma, url, ...(typeof artigos === "string" ? { artigos } : {}) }];
+  });
+}
+
 function Pagina() {
   const { id } = Route.useParams();
   const qc = useQueryClient();
@@ -79,6 +95,8 @@ function Pagina() {
   const podeRevisar =
     permissoes.podeAprovar && (regra.status === "proposta" || regra.status === "em_revisao");
   const versaoAtual = regra.versoes[0];
+  const parametrosAtuais = versaoAtual?.parametros ?? regra.parametros;
+  const referencias = referenciasComplementares(parametrosAtuais);
 
   return (
     <div className="space-y-5">
@@ -149,6 +167,27 @@ function Pagina() {
                 <blockquote className="rounded-xl border-l-4 border-secondary bg-secondary-soft p-3 text-sm">
                   {regra.fonte.trecho}
                 </blockquote>
+              )}
+              {referencias.length > 0 && (
+                <div className="space-y-2 border-t pt-3">
+                  <h3 className="text-sm font-medium">Referências legais complementares</h3>
+                  <ul className="space-y-1">
+                    {referencias.map((referencia) => (
+                      <li key={referencia.url}>
+                        <a
+                          href={referencia.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-sm text-secondary underline-offset-4 hover:underline"
+                        >
+                          {referencia.norma}
+                          {referencia.artigos ? ` · ${referencia.artigos}` : ""}
+                          <ExternalLink className="ml-1 inline size-3.5" />
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               )}
             </>
           ) : (

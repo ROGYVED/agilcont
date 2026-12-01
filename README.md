@@ -17,12 +17,12 @@ Plataforma SaaS de **inteligência tributária para escritórios de contabilidad
 | Empresas (lista, cadastro manual, página da empresa)            | Banco real                                              |
 | Auditoria encadeada por hash (só inclusão, verificável)         | Banco real                                              |
 | Painel, empresas, equipe e auditoria                            | Banco real, com dados escopados pelo escritório         |
-| Diagnósticos, coleta, pré-cálculo e relatório                   | Banco real; resultados fiscais permanecem inconclusivos |
-| Base de regras                                                  | Lê regras reais; produção sem regras cadastradas        |
+| Diagnósticos, coleta, pré-cálculo e relatório                   | Banco real; resultados exigem regras aprovadas e dados completos |
+| Base de regras                                                  | Regras do Simples, Presumido, MEI, Real e IBS/CBS em produção como propostas, sem aprovação |
 | Assistente                                                      | Desativado até validação e definição de privacidade     |
 | Consulta automática de CNPJ e captação por link                 | Serviços reais; captação prepara o diagnóstico interno  |
 
-> O motor tributário ainda não está completo. O sistema não apresenta valores de tributos nem recomenda regimes enquanto não houver modelos completos e regras fiscais validadas por contador.
+> O motor tributário ainda não está completo. As regras do Simples, Lucro Presumido, MEI, Lucro Real e IBS/CBS em produção permanecem como propostas, sem aprovação automática. MEI e Lucro Real têm modelos federais limitados; IBS/CBS 2026 tem apenas um valor bruto de teste informativo. Nenhum modelo recomenda regime nem substitui a apuração e revisão do contador.
 
 ## Tecnologia
 
@@ -48,7 +48,11 @@ No Supabase, abra **SQL Editor → New query**:
 
 1. Cole todo o conteúdo de [`banco/00_instalar_tudo.sql`](banco/00_instalar_tudo.sql) e clique em **Run**. Ele cria tabelas, funções, regras de acesso (RLS) e auditoria numa única transação.
 2. Para habilitar o produto fiscal, LGPD, administração global e captação, execute em ordem [`banco/04_produto_fiscal.sql`](banco/04_produto_fiscal.sql), [`banco/05_lgpd_operacao.sql`](banco/05_lgpd_operacao.sql) e os scripts numerados de [`banco/06_master_global.sql`](banco/06_master_global.sql) a [`banco/11_master_provisionamento_escritorio.sql`](banco/11_master_provisionamento_escritorio.sql).
-3. (Recomendado) Cole [`banco/03_teste_seguranca.sql`](banco/03_teste_seguranca.sql) e rode. Ele **termina com um "erro" proposital** chamado `RELATORIO`, que mostra o resultado e desfaz tudo. Confira: todas as linhas devem ser `ok` ou ter o valor igual ao `esp`.
+3. Para habilitar a primeira etapa do motor tributário, execute [`banco/12_simples_nacional_fase1.sql`](banco/12_simples_nacional_fase1.sql) e publique a Edge Function `diagnostico-calcular`. A regra do Simples é criada como **proposta** e precisa ser revisada e aprovada no sistema; não é ativada automaticamente.
+4. A fase em desenvolvimento do Lucro Presumido está em [`banco/13_lucro_presumido_fase1.sql`](banco/13_lucro_presumido_fase1.sql). Ela cria apenas uma regra proposta para subtotal federal.
+5. A fase em desenvolvimento de MEI e Lucro Real está em [`banco/14_mei_lucro_real_fase1.sql`](banco/14_mei_lucro_real_fase1.sql). Ela cria propostas para o DAS-MEI 2026 e subtotal federal do Lucro Real.
+6. O piloto informativo de IBS/CBS 2026 está em [`banco/15_transicao_ibscbs_teste_2026.sql`](banco/15_transicao_ibscbs_teste_2026.sql). O valor bruto de teste não representa imposto devido e não deve ser somado aos regimes.
+7. As regras dos passos 3 a 6 precisam de revisão profissional das fontes, parâmetros e casos antes de aprovação; não são ativadas automaticamente. Tributos locais, previdenciários e a transição integral seguem fora dos subtotais. (Recomendado) Cole [`banco/03_teste_seguranca.sql`](banco/03_teste_seguranca.sql) e rode. Ele **termina com um "erro" proposital** chamado `RELATORIO`, que mostra o resultado e desfaz tudo. Confira: todas as linhas devem ser `ok` ou ter o valor igual ao `esp`.
 
 > Os arquivos `banco/01_estrutura.sql` e `banco/02_ajustes.sql` são as mesmas migrações separadas (também em `drizzle/migrations/`). Use **ou** o `00_instalar_tudo.sql` **ou** os dois separados, nunca ambos.
 

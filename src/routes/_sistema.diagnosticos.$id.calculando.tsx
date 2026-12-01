@@ -44,13 +44,13 @@ export const Route = createFileRoute("/_sistema/diagnosticos/$id/calculando")({
 
 function Pagina() {
   const { id } = Route.useParams();
-  const { atual, userId } = useSessao();
+  const { atual } = useSessao();
   const { permissoes } = usePapel();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { data: diagnostico } = useSuspenseQuery(qDiag(atual.escritorioId, id));
   const calculo = useMutation({
-    mutationFn: () => calcularDiagnosticoBanco(atual.escritorioId, id, userId),
+    mutationFn: () => calcularDiagnosticoBanco(atual.escritorioId, id),
     onSuccess: async () => {
       await Promise.all([
         qc.invalidateQueries({ queryKey: ["diagnostico-calculo", atual.escritorioId, id] }),
@@ -86,8 +86,9 @@ function Pagina() {
             </div>
           </div>
           <AvisoRevisao>
-            Os regimes permanecem inconclusivos e sem valores até que os modelos fiscais sejam
-            completos e as regras sejam validadas.
+            Esta etapa pode calcular subtotais limitados para MEI, Simples, Lucro Presumido e Lucro
+            Real quando houver regras aprovadas e dados suficientes. Nenhum resultado substitui a
+            revisão do contador.
           </AvisoRevisao>
           <div className="flex flex-wrap gap-2">
             <Button

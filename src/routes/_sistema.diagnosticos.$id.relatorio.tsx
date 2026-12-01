@@ -56,9 +56,21 @@ export const Route = createFileRoute("/_sistema/diagnosticos/$id/relatorio")({
 
 const nomeRegime: Record<string, string> = {
   simples: "Simples Nacional",
+  mei: "Microempreendedor Individual (MEI)",
   presumido: "Lucro Presumido",
   real: "Lucro Real",
 };
+
+const formatarTaxa = (valor: number | null) =>
+  valor === null
+    ? "—"
+    : `${valor.toLocaleString("pt-BR", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      })}%`;
+
+const formatarMoeda = (valor: number) =>
+  new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(valor);
 
 function Pagina() {
   const { id } = Route.useParams();
@@ -73,8 +85,11 @@ function Relatorio({ relatorio }: { relatorio: RelatorioDiagnosticoBanco }) {
   const { permissoes } = usePapel();
   const { userId } = useSessao();
   const { diagnostico, empresa, dados } = relatorio;
-  const faturamento = dados.find((dado) => dado.campo === "faturamento12m")?.valor;
-  const periodo = dados.find((dado) => dado.campo === "periodoApuracao")?.valor;
+  const valorDoCampo = (campo: string) =>
+    dados.reduce<unknown>((valor, dado) => (dado.campo === campo ? dado.valor : valor), undefined);
+  const faturamento = valorDoCampo("faturamento12m");
+  const periodo = valorDoCampo("periodoApuracao");
+  const transicaoIbsCbs = relatorio.transicaoIbsCbs;
   const pendencias = [...new Set(relatorio.comparacoes.flatMap((item) => item.faltando))];
   const podeAprovar =
     relatorio.regrasAprovadas > 0 &&
@@ -115,18 +130,30 @@ function Relatorio({ relatorio }: { relatorio: RelatorioDiagnosticoBanco }) {
       versao: diagnostico.versaoAtual,
       status: diagnostico.status,
       premissas: [
+        ...relatorio.premissas,
         `Faturamento informado: ${typeof faturamento === "number" ? faturamento : "não informado"}`,
         `Período informado: ${typeof periodo === "string" ? periodo : "não informado"}`,
+        ...(transicaoIbsCbs?.totalBrutoTeste === null ||
+        transicaoIbsCbs?.totalBrutoTeste === undefined
+          ? []
+          : [
+              `Valor bruto informativo do teste IBS/CBS 2026: ${formatarMoeda(transicaoIbsCbs.totalBrutoTeste)}; não representa imposto devido.`,
+            ]),
       ],
       limitacoes: [
+        ...relatorio.limitacoes,
+        ...(transicaoIbsCbs?.riscos ?? []),
+        ...(transicaoIbsCbs?.faltando ?? []),
         "Documento preliminar destinado à avaliação do contador responsável.",
         "Não constitui conclusão nem recomendação tributária.",
-        "Regimes permanecem inconclusivos e valores tributários foram omitidos até a validação do motor.",
       ],
-      memoria: [],
+      memoria: [...relatorio.memoria, ...(transicaoIbsCbs?.memoria ?? [])],
       resultados: relatorio.comparacoes.map((item) => ({
         regime: item.regime,
         resultado: item.resultado as "A" | "B" | "C",
+        ...(item.tributosMensais === null ? {} : { tributosMensais: item.tributosMensais }),
+        ...(item.tributosAnuais === null ? {} : { tributosAnuais: item.tributosAnuais }),
+        ...(item.aliquotaEfetiva === null ? {} : { aliquotaEfetiva: item.aliquotaEfetiva }),
         ...(item.faltando.length ? { faltando: item.faltando } : {}),
       })),
     });
@@ -160,11 +187,12 @@ function Relatorio({ relatorio }: { relatorio: RelatorioDiagnosticoBanco }) {
       </div>
 
       <CartaoVidro className="space-y-2 border-warning/40">
-        <h2 className="font-semibold">Uso interno — sem conclusão tributária</h2>
+        <h2 className="font-semibold">Uso interno — estimativa parcial</h2>
         <p className="text-sm text-muted-foreground">
-          O motor fiscal completo e as regras validadas ainda não estão disponíveis. Por isso, os
-          regimes permanecem inconclusivos e nenhum valor de tributo ou recomendação é exibido.
-          Regras aprovadas disponíveis: {relatorio.regrasAprovadas}.
+          Os regimes podem exibir apenas estimativas limitadas quando houver regras aprovadas e
+          dados suficientes. Tributos locais, previdenciários e a transição IBS/CBS não estão
+          integralmente modelados; não há recomendação automática. Todo resultado exige revisão do
+          contador responsável. Regras aprovadas disponíveis: {relatorio.regrasAprovadas}.
           {relatorio.regrasPropostas > 0
             ? ` Regras aguardando revisão: ${relatorio.regrasPropostas}.`
             : ""}
@@ -211,7 +239,7 @@ function Relatorio({ relatorio }: { relatorio: RelatorioDiagnosticoBanco }) {
       </CartaoVidro>
 
       <CartaoVidro>
-        <h2 className="mb-3 text-lg font-semibold">Comparação inconclusiva</h2>
+        <h2 className="mb-3 text-lg font-semibold">Resultados disponíveis por regime</h2>
         {relatorio.comparacoes.length ? (
           <ul className="space-y-3">
             {relatorio.comparacoes.map((item) => (
@@ -223,6 +251,20 @@ function Relatorio({ relatorio }: { relatorio: RelatorioDiagnosticoBanco }) {
                 {item.faltando.length > 0 && (
                   <p className="mt-2 text-sm text-muted-foreground">
                     Dados faltantes: {item.faltando.join("; ")}
+                  </p>
+                )}
+                {item.tributosAnuais !== null && (
+                  <p className="mt-2 text-sm">
+                    Estimativa: <ValorMonetario valor={item.tributosAnuais} /> ao ano
+                    {item.tributosMensais === null
+                      ? ""
+                      : ` · ${new Intl.NumberFormat("pt-BR", {
+                          style: "currency",
+                          currency: "BRL",
+                        }).format(item.tributosMensais)} por mês (média)`}
+                    {item.aliquotaEfetiva === null
+                      ? ""
+                      : ` · ${formatarTaxa(item.aliquotaEfetiva)}`}
                   </p>
                 )}
                 {item.riscos.length > 0 && (
@@ -239,6 +281,34 @@ function Relatorio({ relatorio }: { relatorio: RelatorioDiagnosticoBanco }) {
           </p>
         )}
       </CartaoVidro>
+
+      {relatorio.memoria.length > 0 && (
+        <CartaoVidro>
+          <h2 className="font-semibold">Memória do cálculo</h2>
+          <ul className="mt-3 space-y-3">
+            {relatorio.memoria.map((etapa, indice) => (
+              <li key={`${etapa.regra}-${indice}`} className="rounded-xl border p-3 text-sm">
+                <p className="font-medium">{etapa.etapa}</p>
+                <p className="mt-1 text-muted-foreground">{etapa.descricao}</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {etapa.regra} · {etapa.referencia}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </CartaoVidro>
+      )}
+
+      {relatorio.premissas.length > 0 && (
+        <CartaoVidro>
+          <h2 className="font-semibold">Premissas e limitações</h2>
+          <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-muted-foreground">
+            {[...relatorio.premissas, ...relatorio.limitacoes].map((item) => (
+              <li key={item}>{item}</li>
+            ))}
+          </ul>
+        </CartaoVidro>
+      )}
 
       <CartaoVidro>
         <h2 className="font-semibold">Pendências para avaliação</h2>
