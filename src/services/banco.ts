@@ -176,7 +176,7 @@ export async function redefinirSenha(senha: string) {
     const { error } = await supabase.functions.invoke("master-trocar-senha", {
       body: { senha },
     });
-    if (error) throw error;
+    if (error) await lancarErroDaFuncao(error);
     return;
   }
   const { error } = await supabase.auth.updateUser({ password: senha });
@@ -272,15 +272,7 @@ export async function criarAcessoEscritorioMaster(email: string, senha: string) 
   const { error } = await supabase.functions.invoke("master-criar-escritorio", {
     body: { email: email.trim().toLowerCase(), senha },
   });
-  if (!error) return;
-  if (error.context instanceof Response) {
-    const body: unknown = await error.context
-      .clone()
-      .json()
-      .catch(() => null);
-    if (isRecord(body) && typeof body["error"] === "string") throw new Error(body["error"]);
-  }
-  throw error;
+  if (error) await lancarErroDaFuncao(error);
 }
 export async function obterEscritorioBanco(id: string) {
   return ok(await supabase.from("escritorios").select("*").eq("id", id).single());
@@ -572,6 +564,19 @@ const TAMANHO_PAGINA_LEADS = 50;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
+
+async function lancarErroDaFuncao(error: { context?: unknown }): Promise<never> {
+  if (error.context instanceof Response) {
+    const body: unknown = await error.context
+      .clone()
+      .json()
+      .catch(() => null);
+    if (isRecord(body) && typeof body["error"] === "string") {
+      throw new Error(body["error"]);
+    }
+  }
+  throw error;
+}
 
 function numeroDoResumo(value: unknown, campo: string) {
   if (typeof value !== "number" || !Number.isFinite(value) || value < 0)

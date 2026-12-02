@@ -51,8 +51,8 @@ Deno.serve(async (req) => {
     ) {
       return resposta({ error: "Informe um e-mail válido." }, 400);
     }
-    if (typeof senha !== "string" || senha.length < 10 || senha.length > 128)
-      return resposta({ error: "A senha inicial deve ter entre 10 e 128 caracteres." }, 400);
+    if (typeof senha !== "string" || senha.length < 6 || senha.length > 128)
+      return resposta({ error: "A senha inicial deve ter entre 6 e 128 caracteres." }, 400);
 
     const adminClient = createClient(url, chaveServico, {
       auth: { autoRefreshToken: false, persistSession: false },

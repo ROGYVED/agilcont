@@ -60,7 +60,7 @@ No Supabase, abra **SQL Editor → New query**:
 
 - **Sign In / Providers → Email:** habilitado, **Confirm email: ligado**.
 - **Sign In / Providers:** deixe **desligados** o login anônimo e os provedores sociais.
-- **Passwords (se disponível no seu plano):** tamanho mínimo **10** e proteção contra senhas vazadas.
+- **Passwords:** tamanho mínimo **6 caracteres**, sem composição obrigatória. Mantenha a proteção contra senhas vazadas habilitada.
 - **Multi-Factor:** **TOTP habilitado**.
 - **URL Configuration:**
   - _Site URL:_ o endereço onde o sistema vai rodar (ex.: `https://app.seudominio.com.br`).

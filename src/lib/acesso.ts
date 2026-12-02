@@ -41,6 +41,22 @@ const mensagens: [RegExp, string][] = [
   [/escritorios_cnpj_key/i, "Já existe um escritório com este CNPJ."],
   [/Invalid login credentials|Email not confirmed/i, "E-mail ou senha inválidos."],
   [/Invalid TOTP|invalid.*code/i, "Código inválido. Confira o aplicativo e tente de novo."],
+  [
+    /password.*(?:at least|minimum).*(?:character|length)/i,
+    "A senha não atende ao tamanho mínimo exigido pelo Supabase Auth.",
+  ],
+  [
+    /password.*(?:compromised|leaked|breached)|pwned/i,
+    "Essa senha foi identificada como comprometida. Escolha outra.",
+  ],
+  [
+    /same password|new password.*different from.*old/i,
+    "Escolha uma senha diferente da senha atual.",
+  ],
+  [
+    /session.*(?:invalid|expired)|jwt.*expired/i,
+    "Sua sessão expirou. Entre novamente e tente de novo.",
+  ],
   [/row-level security|permission denied/i, "Você não tem permissão para esta ação."],
 ];
 

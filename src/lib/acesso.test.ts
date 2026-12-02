@@ -82,4 +82,12 @@ describe("mensagens de erro", () => {
         message: 'duplicate key value violates unique constraint "empresas_escritorio_id_cnpj_key"',
       }),
     ).toBe("Esta empresa já está cadastrada."));
+  it("explica rejeição por tamanho mínimo da senha", () =>
+    expect(mensagemErro({ message: "Password should be at least 6 characters" })).toBe(
+      "A senha não atende ao tamanho mínimo exigido pelo Supabase Auth.",
+    ));
+  it("explica rejeição de senha comprometida", () =>
+    expect(mensagemErro({ message: "Password is known to be compromised" })).toBe(
+      "Essa senha foi identificada como comprometida. Escolha outra.",
+    ));
 });

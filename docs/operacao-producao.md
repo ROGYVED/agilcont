@@ -47,7 +47,7 @@ Não configurar chaves privadas no `.env` do navegador. A função `lead-whatsap
 3. Criar uma chave aleatória temporária com pelo menos 32 caracteres e configurá-la como secret `MASTER_BOOTSTRAP_KEY` da Edge Function.
 4. Chamar `master-bootstrap` apenas de um ambiente administrativo confiável. A função envia um convite para `rogyved@gmail.com`, registra a autorização global e não define senha.
 5. Remover `MASTER_BOOTSTRAP_KEY` imediatamente após o convite ser enviado. O endpoint também impede uma segunda inicialização.
-6. No link recebido, definir uma senha forte (mínimo de 10 caracteres) e cadastrar TOTP. As políticas RLS bloqueiam os dados de todos os escritórios até concluir a troca de senha e o 2FA.
+6. No link recebido, definir uma senha (mínimo de 6 caracteres) e cadastrar TOTP. As políticas RLS bloqueiam os dados de todos os escritórios até concluir a troca de senha e o 2FA.
 7. Se ainda não houver escritórios, o master entra em uma tela global vazia e não precisa criar escritório nem cadastrar empresa para acessar a conta.
 
 Não definir nem enviar uma senha temporária por mensagem. A service-role key nunca deve ser usada no navegador ou compartilhada com o usuário.

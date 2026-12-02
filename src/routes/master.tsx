@@ -210,11 +210,11 @@ function PainelMaster() {
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="master-senha-escritorio">Senha inicial (mínimo 10 caracteres)</Label>
+              <Label htmlFor="master-senha-escritorio">Senha inicial (mínimo 6 caracteres)</Label>
               <CampoSenha
                 id="master-senha-escritorio"
                 autoComplete="new-password"
-                minLength={10}
+                minLength={6}
                 maxLength={128}
                 required
                 value={senhaInicial}
@@ -225,7 +225,7 @@ function PainelMaster() {
               type="submit"
               disabled={
                 !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(emailNovo.trim()) ||
-                senhaInicial.length < 10 ||
+                senhaInicial.length < 6 ||
                 senhaInicial.length > 128 ||
                 criarAcesso.isPending
               }

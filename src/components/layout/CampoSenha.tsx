@@ -51,4 +51,4 @@ export const CampoSenha = forwardRef<
   );
 });
 
-export const senhaNova = { min: 10, msg: "Use pelo menos 10 caracteres." };
+export const senhaNova = { min: 6, msg: "Use pelo menos 6 caracteres." };

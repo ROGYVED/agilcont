@@ -22,12 +22,8 @@ Deno.serve(async (req) => {
     if (!autorizacao) return resposta({ error: "Sessão não autenticada." }, 401);
 
     const entrada = await req.json();
-    if (
-      typeof entrada.senha !== "string" ||
-      entrada.senha.length < 10 ||
-      entrada.senha.length > 128
-    )
-      return resposta({ error: "A senha deve ter entre 10 e 128 caracteres." }, 400);
+    if (typeof entrada.senha !== "string" || entrada.senha.length < 6 || entrada.senha.length > 128)
+      return resposta({ error: "A senha deve ter entre 6 e 128 caracteres." }, 400);
 
     const usuarioClient = createClient(url, chaveAnonima, {
       global: { headers: { Authorization: autorizacao } },
