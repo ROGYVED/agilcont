@@ -116,11 +116,10 @@ function Convite() {
         </p>
       ) : (
         <div className="space-y-3">
-          {["administrador", "contador"].includes(convite.papel) && (
-            <p className="text-xs text-muted-foreground">
-              Com este papel, a verificação em duas etapas será configurada em seguida.
-            </p>
-          )}
+          <p className="text-xs text-muted-foreground">
+            A verificação em duas etapas é opcional e pode ser ativada depois em Configurações →
+            Segurança.
+          </p>
           {erro && (
             <p role="alert" className="text-sm text-destructive">
               {erro}

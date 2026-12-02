@@ -94,7 +94,7 @@ Portal do cliente · documentos e solicitações · tarefas · BI da carteira ·
 | **Admin da plataforma** | Gerir escritórios, importar base de CNPJ, ver métricas técnicas. **Não** lê dados dos escritórios sem acesso de suporte justificado e auditado. |
 | **Revisor de regras**   | Aprovar ou rejeitar regras tributárias propostas. No MVP: o contador do escritório piloto.                                                      |
 
-2FA **obrigatório** para Administrador, Contador responsável, Admin da plataforma e Revisor de regras.
+2FA **opcional por usuário**. Quando ativado, o código é exigido nos próximos acessos e nas operações protegidas.
 
 ---
 
@@ -102,7 +102,7 @@ Portal do cliente · documentos e solicitações · tarefas · BI da carteira ·
 
 ### 4.1 Primeiro acesso
 
-Convite por e-mail → criar senha → ativar 2FA (obrigatório conforme papel) → painel do escritório.
+Convite por e-mail → criar senha → painel do escritório → ativar 2FA opcionalmente em Configurações → Segurança.
 
 ### 4.2 Nova empresa
 

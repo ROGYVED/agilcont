@@ -188,7 +188,8 @@ function PrimeiroAcesso() {
           />
         </div>
         <p className="text-xs text-muted-foreground">
-          Você será o administrador e, em seguida, vai configurar a verificação em duas etapas.
+          A verificação em duas etapas é opcional e pode ser ativada depois em Configurações →
+          Segurança.
         </p>
         {erro && (
           <p role="alert" className="text-sm text-destructive">

@@ -31,7 +31,7 @@ Nunca colocar `service_role` no front-end. Secrets esperados:
 - `UAZAPI_SERVER_URL` e `UAZAPI_INSTANCE_TOKEN` apenas nos secrets do Supabase para `lead-whatsapp`; nunca em variáveis `VITE_*`
 - Nenhuma chave de provedor de IA é necessária nesta versão. Não configure um provedor até definir e aprovar a política de privacidade para envio de dados fiscais.
 
-Não configurar chaves privadas no `.env` do navegador. A função `lead-whatsapp` exige JWT, consentimento versionado, 2FA, permissão de escritório e registro do resultado antes de considerar o contato concluído. A mensagem inicial é fixa e não usa IA. Envios sem confirmação (timeout, falha de resposta ou processo interrompido) bloqueiam novas tentativas; verifique o histórico da instância Uazapi e reconcilie o evento antes de liberar um novo envio. Faça a reconciliação no SQL Editor inserindo um novo evento (`mensagem_enviada` se entregue, ou `mensagem_falhou` com `detalhes.falha = 'recusado'` se comprovadamente não entregue), sem editar ou excluir o evento original. Não repita o contato sem confirmar que a mensagem anterior não foi entregue.
+Não configurar chaves privadas no `.env` do navegador. A função `lead-whatsapp` exige JWT, consentimento versionado, permissão de escritório e registro do resultado antes de considerar o contato concluído; quando o usuário ativou 2FA, a sessão também precisa estar validada. A mensagem inicial é fixa e não usa IA. Envios sem confirmação (timeout, falha de resposta ou processo interrompido) bloqueiam novas tentativas; verifique o histórico da instância Uazapi e reconcilie o evento antes de liberar um novo envio. Faça a reconciliação no SQL Editor inserindo um novo evento (`mensagem_enviada` se entregue, ou `mensagem_falhou` com `detalhes.falha = 'recusado'` se comprovadamente não entregue), sem editar ou excluir o evento original. Não repita o contato sem confirmar que a mensagem anterior não foi entregue.
 
 ## Aplicativo desktop Windows
 
@@ -47,7 +47,7 @@ Não configurar chaves privadas no `.env` do navegador. A função `lead-whatsap
 3. Criar uma chave aleatória temporária com pelo menos 32 caracteres e configurá-la como secret `MASTER_BOOTSTRAP_KEY` da Edge Function.
 4. Chamar `master-bootstrap` apenas de um ambiente administrativo confiável. A função envia um convite para `rogyved@gmail.com`, registra a autorização global e não define senha.
 5. Remover `MASTER_BOOTSTRAP_KEY` imediatamente após o convite ser enviado. O endpoint também impede uma segunda inicialização.
-6. No link recebido, definir uma senha (mínimo de 6 caracteres) e cadastrar TOTP. As políticas RLS bloqueiam os dados de todos os escritórios até concluir a troca de senha e o 2FA.
+6. No link recebido, definir uma senha (mínimo de 6 caracteres) e concluir o primeiro acesso. O 2FA é opcional e pode ser ativado depois em **Configurações → Segurança**.
 7. Se ainda não houver escritórios, o master entra em uma tela global vazia e não precisa criar escritório nem cadastrar empresa para acessar a conta.
 
 Não definir nem enviar uma senha temporária por mensagem. A service-role key nunca deve ser usada no navegador ou compartilhada com o usuário.
@@ -59,7 +59,7 @@ Não definir nem enviar uma senha temporária por mensagem. A service-role key n
 3. No painel `/master`, criar o acesso com e-mail e senha inicial. A senha não é enviada pelo sistema; compartilhe-a por um canal seguro.
 4. No primeiro login, o usuário deve definir uma nova senha e preencher os dados do escritório e do responsável. O escritório é criado somente após a conclusão do formulário.
 
-O endpoint de criação só permite operação ao master com 2FA concluído. A senha inicial é armazenada apenas pelo Supabase Auth; o formulário e o endpoint não a persistem nem a registram em logs.
+O endpoint de criação só permite operação ao master com a troca de senha concluída e com o nível de autenticação exigido pela conta. A senha inicial é armazenada apenas pelo Supabase Auth; o formulário e o endpoint não a persistem nem a registram em logs.
 
 ## Deploy
 
@@ -74,7 +74,7 @@ npx vercel deploy --prebuilt --prod --yes
 ## Segurança
 
 - RLS forçado em todas as tabelas de escritório, incluindo os leads; visitantes não podem consultar nem inserir diretamente no banco.
-- 2FA obrigatório para administrador e contador.
+- 2FA opcional por usuário; contas com fator cadastrado precisam validar o código para acessar dados e operações protegidos.
 - Segredos e service-role restritos ao servidor.
 - Testar `banco/03_teste_seguranca.sql` após cada alteração de permissões.
 - Executar o teste no SQL Editor com o usuário de banco antes de liberar o piloto.

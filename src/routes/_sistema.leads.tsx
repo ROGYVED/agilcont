@@ -212,7 +212,7 @@ function CRMLeads() {
                             lead.consentimentoVersao === "captacao-v2-master-whatsapp" &&
                             (permissoes.podeAprovar || lead.responsavelId === sessao.userId)
                           }
-                          temSegundoFator={sessao.aal === "aal2"}
+                          mfaAtendido={!sessao.temFator || sessao.aal === "aal2"}
                           enviandoWhatsApp={enviarWhatsApp.isPending}
                           onEnviarWhatsApp={() => enviarWhatsApp.mutate(lead.id)}
                           arrastando={arrastando === lead.id}
@@ -243,7 +243,7 @@ function CartaoLead({
   lead,
   podeEditar,
   podeContatar,
-  temSegundoFator,
+  mfaAtendido,
   enviandoWhatsApp,
   onEnviarWhatsApp,
   arrastando,
@@ -255,7 +255,7 @@ function CartaoLead({
   lead: LeadCaptado;
   podeEditar: boolean;
   podeContatar: boolean;
-  temSegundoFator: boolean;
+  mfaAtendido: boolean;
   enviandoWhatsApp: boolean;
   onEnviarWhatsApp: () => void;
   arrastando: boolean;
@@ -322,7 +322,7 @@ function CartaoLead({
                 variant="outline"
                 size="sm"
                 className="w-full"
-                disabled={!temSegundoFator || enviandoWhatsApp}
+                disabled={!mfaAtendido || enviandoWhatsApp}
               >
                 <MessageCircle />
                 {enviandoWhatsApp ? "Enviando..." : "Enviar primeiro contato"}
@@ -340,7 +340,7 @@ function CartaoLead({
               <AlertDialogFooter>
                 <AlertDialogCancel>Cancelar</AlertDialogCancel>
                 <AlertDialogAction
-                  disabled={!temSegundoFator || enviandoWhatsApp}
+                  disabled={!mfaAtendido || enviandoWhatsApp}
                   onClick={onEnviarWhatsApp}
                 >
                   Confirmar envio
@@ -348,9 +348,9 @@ function CartaoLead({
               </AlertDialogFooter>
             </AlertDialogContent>
           </AlertDialog>
-          {!temSegundoFator && (
+          {!mfaAtendido && (
             <p className="mt-1 text-[11px] text-muted-foreground">
-              Confirme o segundo fator para enviar mensagens.
+              Confirme o código de 2FA para continuar.
             </p>
           )}
         </div>

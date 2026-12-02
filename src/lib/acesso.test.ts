@@ -8,10 +8,10 @@ describe("destino após login", () => {
     expect(destinoAcesso({ ...base, logado: false, papel: null })).toBe("/login"));
   it("quem tem 2FA ativo e está em aal1 faz o desafio", () =>
     expect(destinoAcesso({ ...base, temFator: true, papel: "analista" })).toBe("/login/2fa"));
-  it("administrador sem fator configura o 2FA", () =>
-    expect(destinoAcesso({ ...base, papel: "administrador" })).toBe("/login/configurar-2fa"));
-  it("contador sem fator configura o 2FA", () =>
-    expect(destinoAcesso({ ...base, papel: "contador" })).toBe("/login/configurar-2fa"));
+  it("administrador sem fator entra sem configurar 2FA", () =>
+    expect(destinoAcesso({ ...base, papel: "administrador" })).toBeNull());
+  it("contador sem fator entra sem configurar 2FA", () =>
+    expect(destinoAcesso({ ...base, papel: "contador" })).toBeNull());
   it("analista sem fator entra direto", () =>
     expect(destinoAcesso({ ...base, papel: "analista" })).toBeNull());
   it("leitura sem fator entra direto", () =>
@@ -37,7 +37,7 @@ describe("destino após login", () => {
         papel: null,
       }),
     ).toBe("/redefinir-senha"));
-  it("master configura 2FA mesmo sem escritório", () =>
+  it("master sem fator entra sem configurar 2FA", () =>
     expect(
       destinoAcesso({
         ...base,
@@ -45,7 +45,7 @@ describe("destino após login", () => {
         exigeTrocaSenha: false,
         papel: null,
       }),
-    ).toBe("/login/configurar-2fa"));
+    ).toBe("/master"));
   it("master com fator precisa completar o desafio 2FA", () =>
     expect(
       destinoAcesso({

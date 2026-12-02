@@ -38,7 +38,7 @@ Deno.serve(async (req) => {
     );
     if (permissaoError) throw permissaoError;
     if (!podeOperar)
-      return resposta({ error: "Somente o administrador global com 2FA pode criar acessos." }, 403);
+      return resposta({ error: "A sessão não está autorizada para criar acessos." }, 403);
 
     const entrada: unknown = await req.json();
     if (!isRecord(entrada)) return resposta({ error: "Dados inválidos." }, 400);

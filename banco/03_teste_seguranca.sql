@@ -11,8 +11,12 @@ declare
   lead_whatsapp uuid; lead_automatico uuid; diagnostico_convertido uuid; tok text; n int; r text := E'\n';
   cnpj_teste1 text; cnpj_teste2 text; cnpj_teste3 text;
   v_rate_hash text := repeat(md5(gen_random_uuid()::text), 2); v_rate_ok boolean; v_preparado jsonb;
+  v_escritorios_iniciais int; v_empresas_iniciais int;
   v record; v_conversao jsonb; b boolean; b2 boolean; b3 boolean; master_report text := '';
 begin
+  select count(*) into v_escritorios_iniciais from public.escritorios;
+  select count(*) into v_empresas_iniciais from public.empresas;
+
   loop
     cnpj_teste1 := lpad(floor(random() * 100000000000000)::bigint::text, 14, '0');
     exit when not exists (select 1 from public.escritorios where cnpj = cnpj_teste1);
@@ -36,7 +40,7 @@ begin
          (u5, 'teste5@exemplo.invalid', now(), '{"nome":"T5"}', 'authenticated', 'authenticated');
   insert into public.administradores_sistema (user_id) values (u4);
 
-  -- U1 (com 2FA na sessão) cria o escritório E1
+  -- U1 (sessão AAL2) cria o escritório E1
   perform set_config('request.jwt.claims', json_build_object('sub',u1,'role','authenticated','aal','aal2')::text, true);
   execute 'set local role authenticated';
   e1 := public.criar_escritorio('Escritório Teste Um', cnpj_teste1, 'Campinas', 'sp');
@@ -100,10 +104,10 @@ begin
   exception when others then r := r || 'ok 7: U2 não convida no E1' || E'\n'; end;
   execute 'reset role';
 
-  -- U1 sem 2FA na sessão (aal1): administrador não vê dados
+  -- U1 sem fator cadastrado (aal1): administrador acessa os dados
   perform set_config('request.jwt.claims', json_build_object('sub',u1,'role','authenticated','aal','aal1')::text, true);
   execute 'set local role authenticated';
-  select count(*) into n from public.empresas; r := r || '8: admin sem 2FA vê empresas=' || n || ' (esp 0)' || E'\n';
+  select count(*) into n from public.empresas; r := r || '8: admin sem 2FA vê empresas=' || n || ' (esp 1)' || E'\n';
   execute 'reset role';
 
   -- U3 aceita o convite como analista
@@ -137,10 +141,10 @@ begin
   r := r || '18: cadeia de auditoria íntegra=' || v.integra || ' (esp true), registros=' || v.total || E'\n';
   execute 'reset role';
 
-  -- U3 agora é contador, mas sem 2FA: não vê dados
+  -- U3 agora é contador e não cadastrou fator: acessa os dados
   perform set_config('request.jwt.claims', json_build_object('sub',u3,'role','authenticated','aal','aal1')::text, true);
   execute 'set local role authenticated';
-  select count(*) into n from public.empresas; r := r || '19: contador sem 2FA vê empresas=' || n || ' (esp 0)' || E'\n';
+  select count(*) into n from public.empresas; r := r || '19: contador sem 2FA vê empresas=' || n || ' (esp 1)' || E'\n';
   execute 'reset role';
 
   -- Visitante sem login
@@ -194,7 +198,7 @@ begin
   begin update public.auditoria set evento = 'x' where escritorio_id = e1; r := r || 'FALHA 21: auditoria alterada' || E'\n';
   exception when others then r := r || 'ok 21: auditoria não pode ser alterada' || E'\n'; end;
 
-  -- Master bloqueado até trocar a senha; depois, só opera com 2FA (aal2).
+  -- Master bloqueado até trocar a senha; depois, sem fator cadastrado, opera em AAL1.
   perform set_config('request.jwt.claims', json_build_object('sub',u4,'role','authenticated','aal','aal2')::text, true);
   execute 'set local role authenticated';
   select public.eh_admin_sistema(), public.precisa_trocar_senha() into b, b2;
@@ -212,20 +216,22 @@ begin
 
   perform set_config('request.jwt.claims', json_build_object('sub',u4,'role','authenticated','aal','aal1')::text, true);
   execute 'set local role authenticated';
+  select public.admin_sistema_pode_operar() into b3;
+  master_report := master_report || ',aal1-opera=' || b3 || '(esp true)';
   select count(*) into n from public.empresas;
-  master_report := master_report || ',aal1-emp=' || n;
+  master_report := master_report || ',aal1-emp=' || n || '(esp ' || (v_empresas_iniciais + 1) || ')';
   select count(*) into n from public.escritorios;
-  master_report := master_report || '/esc=' || n;
+  master_report := master_report || '/esc=' || n || '(esp ' || (v_escritorios_iniciais + 2) || ')';
   select count(*) into n from public.leads where id = lead_global;
-  master_report := master_report || '/aal1-global=' || n;
+  master_report := master_report || '/aal1-global=' || n || '(esp 1)';
   execute 'reset role';
 
-  perform set_config('request.jwt.claims', json_build_object('sub',u4,'role','authenticated','aal','aal2')::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub',u4,'role','authenticated','aal','aal1')::text, true);
   execute 'set local role authenticated';
   select count(*) into n from public.escritorios;
-  master_report := master_report || ',aal2-esc=' || n;
+  master_report := master_report || ',aal1-esc=' || n || '(esp ' || (v_escritorios_iniciais + 2) || ')';
   select count(*) into n from public.empresas;
-  master_report := master_report || '/emp=' || n;
+  master_report := master_report || '/emp=' || n || '(esp ' || (v_empresas_iniciais + 1) || ')';
   perform public.atribuir_lead_global(lead_global, e1, u3);
   select (resultado ->> 'empresaId')::uuid, (resultado ->> 'diagnosticoId')::uuid
     into empresa_convertida, diagnostico_convertido
@@ -261,7 +267,7 @@ begin
   execute 'reset role';
   perform set_config(
     'request.jwt.claims',
-    json_build_object('sub',u4,'role','authenticated','aal','aal2')::text,
+    json_build_object('sub',u4,'role','authenticated','aal','aal1')::text,
     true
   );
   execute 'set local role authenticated';
@@ -348,7 +354,7 @@ begin
   update public.perfis set exige_troca_senha = false where user_id = u1;
   execute 'reset role';
 
-  perform set_config('request.jwt.claims', json_build_object('sub',u5,'role','authenticated','aal','aal2')::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub',u5,'role','authenticated','aal','aal1')::text, true);
   execute 'set local role authenticated';
   e3 := public.completar_cadastro_escritorio(
     'Escritório Primeiro Acesso', cnpj_teste3, 'Campinas', 'SP',

@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { queryOptions, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
-import { Copy, KeyRound, Loader2, MailPlus, Plus, ShieldCheck, Trash2 } from "lucide-react";
+import { Copy, Loader2, MailPlus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -34,16 +34,14 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { CabecalhoPagina, CartaoVidro, CNPJ, ErroRota, Selo } from "@/components/agil";
-import { CadastroFator } from "@/components/layout/CadastroFator";
+import { SegurancaConta } from "@/components/layout/SegurancaConta";
 import {
   alterarMembro,
   cancelarConvite,
   criarConvite,
   listarConvitesPendentes,
-  listarFatores,
   listarMembros,
   obterEscritorioBanco,
-  removerFator,
   salvarEscritorio,
   salvarPerfil,
 } from "@/services";
@@ -59,8 +57,6 @@ const qMembros = (id: string) =>
   queryOptions({ queryKey: ["membros", id], queryFn: () => listarMembros(id) });
 const qConvites = (id: string) =>
   queryOptions({ queryKey: ["convites", id], queryFn: () => listarConvitesPendentes(id) });
-const qFatores = queryOptions({ queryKey: ["fatores"], queryFn: listarFatores });
-
 export const Route = createFileRoute("/_sistema/configuracoes")({
   head: () => meta("Configurações", "Escritório, usuários e papéis, perfil e segurança."),
   pendingComponent: Carregando,
@@ -108,7 +104,7 @@ function Pagina() {
           <AbaPerfil />
         </TabsContent>
         <TabsContent value="seguranca" className="mt-4">
-          <AbaSeguranca />
+          <SegurancaConta />
         </TabsContent>
       </Tabs>
     </div>
@@ -586,125 +582,5 @@ function AbaPerfil() {
         {salvando && <Loader2 className="animate-spin" />}Salvar
       </Button>
     </CartaoVidro>
-  );
-}
-
-function AbaSeguranca() {
-  const sessao = useSessao();
-  const qc = useQueryClient();
-  const { data: fatores } = useSuspenseQuery(qFatores);
-  const verificados = fatores.filter((f) => f.status === "verified");
-  const [novo, setNovo] = useState(false);
-  const [remover, setRemover] = useState<string | null>(null);
-  const recarregar = () =>
-    Promise.all([
-      qc.invalidateQueries({ queryKey: ["fatores"] }),
-      qc.invalidateQueries({ queryKey: ["sessao"] }),
-    ]);
-  const obrigatorio = sessao.atual.papel === "administrador" || sessao.atual.papel === "contador";
-  return (
-    <div className="grid gap-4 lg:grid-cols-2">
-      <CartaoVidro className="space-y-4">
-        <div>
-          <h2 className="flex items-center gap-2 font-semibold">
-            <ShieldCheck className="size-5 text-primary-strong" />
-            Verificação em duas etapas
-          </h2>
-          <p className="text-sm text-muted-foreground">
-            {verificados.length ? "Ativa." : "Inativa."} Cadastre um segundo autenticador como
-            reserva, caso perca o primeiro aparelho.
-          </p>
-        </div>
-        {verificados.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Nenhum autenticador cadastrado.</p>
-        ) : (
-          <ul className="space-y-2">
-            {verificados.map((f, i) => (
-              <li
-                key={f.id}
-                className="flex items-center gap-3 rounded-xl border bg-background p-3"
-              >
-                <KeyRound className="size-5 text-muted-foreground" />
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium">
-                    {i === 0 ? "Autenticador principal" : "Autenticador reserva"}
-                  </p>
-                  <p className="tabular text-xs text-muted-foreground">
-                    Cadastrado em {formatarDataHora(f.created_at)}
-                  </p>
-                </div>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="text-destructive"
-                  aria-label="Remover autenticador"
-                  onClick={() => setRemover(f.id)}
-                >
-                  <Trash2 />
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
-        {novo ? (
-          <div className="rounded-xl border p-4">
-            <CadastroFator
-              nome={verificados.length ? "Reserva" : "Autenticador"}
-              aoConcluir={async () => {
-                setNovo(false);
-                await recarregar();
-                toast.success("Autenticador cadastrado.");
-              }}
-            />
-            <Button variant="ghost" className="mt-2 w-full" onClick={() => setNovo(false)}>
-              Cancelar
-            </Button>
-          </div>
-        ) : (
-          <Button
-            variant="outline"
-            onClick={() => setNovo(true)}
-            disabled={verificados.length > 0 && sessao.aal !== "aal2"}
-          >
-            <Plus />
-            {verificados.length ? "Cadastrar autenticador reserva" : "Cadastrar autenticador"}
-          </Button>
-        )}
-      </CartaoVidro>
-      <AlertDialog open={!!remover} onOpenChange={(o) => !o && setRemover(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Remover este autenticador?</AlertDialogTitle>
-            <AlertDialogDescription>
-              {sessao.aal !== "aal2"
-                ? "Para remover, entre novamente confirmando o código de 2FA."
-                : obrigatorio && verificados.length <= 1
-                  ? "Este é o seu único autenticador. Sem ele, você não acessa os dados do escritório até cadastrar outro."
-                  : "Os códigos deste aplicativo deixam de valer."}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
-            <AlertDialogAction
-              disabled={sessao.aal !== "aal2"}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              onClick={async () => {
-                const id = remover;
-                if (!id) return;
-                try {
-                  await removerFator(id);
-                  toast.success("Autenticador removido.");
-                } catch (e) {
-                  toast.error(mensagemErro(e));
-                }
-                await recarregar();
-              }}
-            >
-              Remover
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </div>
   );
 }

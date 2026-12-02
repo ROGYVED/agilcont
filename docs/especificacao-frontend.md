@@ -170,9 +170,9 @@ Todas as telas têm estados **carregando** (skeleton), **vazio** (ícone 3D + te
 ### 7.1 Login, 2FA, esqueci a senha, aceitar convite
 
 - **Login:** tela dividida. Esquerda: cena 3D (5.1) com a frase "Inteligência tributária para escritórios contábeis". Direita: cartão de vidro com logo, e-mail, senha, "Entrar", "Esqueci a senha".
-- **2FA:** 6 campos de dígito, com avanço automático, e "Usar código de recuperação".
+- **2FA:** exibido no login somente para contas que ativaram TOTP; 6 campos de dígito, com avanço automático.
 - **Esqueci a senha:** e-mail + confirmação "Se o e-mail existir, enviaremos um link".
-- **Aceitar convite:** nome do escritório que convidou, papel atribuído, criar senha (com indicador de força) e aviso de que o 2FA será configurado em seguida.
+- **Aceitar convite:** nome do escritório que convidou, papel atribuído, criar senha (com indicador de força) e aviso de que o 2FA pode ser ativado depois em Configurações → Segurança.
 
 ### 7.2 Painel
 
@@ -285,7 +285,7 @@ Assistente em etapas (stepper) com 4 campos:
 - **Escritório:** nome, CNPJ, logo (upload visual), cores do relatório.
 - **Usuários e papéis:** tabela de membros, convidar por e-mail, alterar papel, desativar.
 - **Perfil:** nome, e-mail, CRC (para contadores).
-- **Segurança:** ativar 2FA (QR code fictício + códigos de recuperação), sessões ativas.
+- **Segurança:** ativar ou desativar 2FA TOTP, sessões ativas.
 
 ---
 

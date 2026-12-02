@@ -11,7 +11,7 @@ Plataforma SaaS de **inteligência tributária para escritórios de contabilidad
 | Área                                                            | Situação                                                |
 | --------------------------------------------------------------- | ------------------------------------------------------- |
 | Cadastro, confirmação de e-mail, login, esqueci/redefinir senha | Banco real (Supabase Auth)                              |
-| 2FA (TOTP) — obrigatório para Administrador e Contador          | Banco real                                              |
+| 2FA (TOTP) — opcional por usuário                              | Banco real                                              |
 | Acesso pelo master e cadastro inicial de escritório            | Banco real; troca de senha obrigatória             |
 | Usuários, papéis e convites (link de uso único, 7 dias)         | Banco real                                              |
 | Empresas (lista, cadastro manual, página da empresa)            | Banco real                                              |
@@ -52,7 +52,8 @@ No Supabase, abra **SQL Editor → New query**:
 4. A fase em desenvolvimento do Lucro Presumido está em [`banco/13_lucro_presumido_fase1.sql`](banco/13_lucro_presumido_fase1.sql). Ela cria apenas uma regra proposta para subtotal federal.
 5. A fase em desenvolvimento de MEI e Lucro Real está em [`banco/14_mei_lucro_real_fase1.sql`](banco/14_mei_lucro_real_fase1.sql). Ela cria propostas para o DAS-MEI 2026 e subtotal federal do Lucro Real.
 6. O piloto informativo de IBS/CBS 2026 está em [`banco/15_transicao_ibscbs_teste_2026.sql`](banco/15_transicao_ibscbs_teste_2026.sql). O valor bruto de teste não representa imposto devido e não deve ser somado aos regimes.
-7. As regras dos passos 3 a 6 precisam de revisão profissional das fontes, parâmetros e casos antes de aprovação; não são ativadas automaticamente. Tributos locais, previdenciários e a transição integral seguem fora dos subtotais. (Recomendado) Cole [`banco/03_teste_seguranca.sql`](banco/03_teste_seguranca.sql) e rode. Ele **termina com um "erro" proposital** chamado `RELATORIO`, que mostra o resultado e desfaz tudo. Confira: todas as linhas devem ser `ok` ou ter o valor igual ao `esp`.
+7. Execute [`banco/16_mfa_opcional.sql`](banco/16_mfa_opcional.sql) para tornar o 2FA opcional por usuário. A migração equivalente está em [`drizzle/migrations/0013_mfa_opcional.sql`](drizzle/migrations/0013_mfa_opcional.sql).
+8. As regras dos passos 3 a 6 precisam de revisão profissional das fontes, parâmetros e casos antes de aprovação; não são ativadas automaticamente. Tributos locais, previdenciários e a transição integral seguem fora dos subtotais. (Recomendado) Cole [`banco/03_teste_seguranca.sql`](banco/03_teste_seguranca.sql) e rode. Ele **termina com um "erro" proposital** chamado `RELATORIO`, que mostra o resultado e desfaz tudo. Confira: todas as linhas devem ser `ok` ou ter o valor igual ao `esp`.
 
 > Os arquivos `banco/01_estrutura.sql` e `banco/02_ajustes.sql` são as mesmas migrações separadas (também em `drizzle/migrations/`). Use **ou** o `00_instalar_tudo.sql` **ou** os dois separados, nunca ambos.
 
@@ -90,7 +91,7 @@ Abra `http://localhost:8080`.
 
 1. **Criar conta** → confirme o e-mail recebido.
 2. **Entrar** → como você ainda não tem escritório, aparece **Primeiro acesso** → **Criar escritório** (você vira Administrador).
-3. **Configurar 2FA** com um aplicativo autenticador (Google Authenticator, Microsoft Authenticator, 1Password etc.).
+3. Opcionalmente, ative o 2FA em **Configurações → Segurança** depois de entrar.
 4. Em **Configurações → Usuários**, convide a equipe. O link aparece **uma única vez**: copie e envie para a pessoa. Ela cria a conta com o **mesmo e-mail** do convite e aceita.
 5. Cadastre as empresas em **Empresas → Nova empresa**.
 
@@ -158,7 +159,7 @@ src/integrations/supabase/  Cliente Supabase e tipos do banco
 ## Segurança (resumo)
 
 - Cada escritório só enxerga os próprios dados: **RLS forçado** em todas as tabelas, testado em `banco/03_teste_seguranca.sql`.
-- **2FA obrigatório** para Administrador e Contador: sem o segundo fator na sessão, o banco não devolve dados.
+- **2FA opcional por usuário**: quem o ativa confirma o código nos próximos acessos; quem não o ativa pode entrar normalmente.
 - Só o Administrador gerencia membros e convites; ninguém altera o próprio papel; o escritório sempre mantém um Administrador ativo.
 - Convites: o banco guarda só o hash do código; uso único; vale 7 dias; só o dono do e-mail aceita.
 - Auditoria: só inclusão, encadeada por SHA-256, não pode ser alterada nem apagada.

@@ -22,6 +22,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { CampoSenha } from "@/components/layout/CampoSenha";
+import { SegurancaConta } from "@/components/layout/SegurancaConta";
 import {
   Select,
   SelectContent,
@@ -32,6 +33,7 @@ import {
 import {
   atribuirLeadGlobalBanco,
   criarAcessoEscritorioMaster,
+  listarFatores,
   listarLeadsGlobaisBanco,
   listarLeadsMasterBanco,
   listarMembros,
@@ -72,6 +74,7 @@ export const Route = createFileRoute("/master")({
       context.queryClient.ensureQueryData(qResumo),
       context.queryClient.ensureQueryData(qLeadsSemAtribuicao),
       context.queryClient.ensureQueryData(qLeads(0)),
+      context.queryClient.ensureQueryData({ queryKey: ["fatores"], queryFn: listarFatores }),
     ]);
   },
   component: PainelMaster,
@@ -162,6 +165,8 @@ function PainelMaster() {
             distribuição ficam visíveis somente nesta área master.
           </p>
         </section>
+
+        <SegurancaConta />
 
         <section aria-label="Indicadores globais" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {kpis.map(({ titulo, valor, Icone }) => (
